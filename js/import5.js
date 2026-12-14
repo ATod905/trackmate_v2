@@ -1,0 +1,276 @@
+/*
+ TrackMate © 2026 Aleks Todorovic. All rights reserved.
+
+ TrackMate 6: bring TrackMate 5 data across.
+ Input: the file TrackMate 5 (5.8.0 or later) makes with Settings › Move to TrackMate 6
+ ({ kind: "tm5-export" }). Output: programmes, logged workouts, profile and settings in
+ TrackMate 6's own shape, plus a report of what came across.
+
+ Pure: it reads the export and returns new objects. It never touches TrackMate 5's data.
+*/
+(function (root) {
+  "use strict";
+
+  const KG_PER_LB = 0.45359237;
+  const EQUIP = { DB: "DB", BB: "BB", KB: "KB", BND: "BND", BD: "BND", BW: "BW", MC: "MCH", MCH: "MCH", CBL: "CBL", CB: "CBL" };
+  const CATEGORIES = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Cardio", "Mobility", "Yoga"];
+
+  function num(v) {
+    if (v === null || v === undefined) return null;
+    const n = parseFloat(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  /* "4 x 8-12" → "8-12", "3 x 8/leg" → "8", "Max" → "Max", targetReps as a fallback */
+  function repsFrom(ex, cleanReps) {
+    const p = String(ex.prescription || "").replace(/[–—]/g, "-");
+    if (/max/i.test(p) || (/_{2,}/.test(p) && !/\d/.test(p))) return "Max";      // P90X "Reps: ____" shows as Max
+    const after = (p.match(/x\s*(.+)$/i) || [null, p])[1];
+    const m = after.match(/(\d{1,3})\s*(?:-\s*(\d{1,3}))?/);
+    if (m) {
+      const r = cleanReps(m[2] ? m[1] + "-" + m[2] : m[1]);
+      if (r) return r;
+    }
+    if (ex.targetReps != null) { const r = cleanReps(String(ex.targetReps)); if (r) return r; }
+    return null;
+  }
+  function minutesFrom(ex) {
+    const m = String(ex.prescription || "").match(/(\d{1,3})\s*min/i);
+    return m ? Number(m[1]) : null;
+  }
+  function cleanNote(text) {
+    return String(text || "").replace(/\s*\n\s*/g, " · ").replace(/\s+/g, " ").trim().slice(0, 300);
+  }
+
+  /*
+   ctx: {
+     M: the TrackMate 6 model, L: the log helpers,
+     lookup(name) → library entry or null, oldNames: { old: new },
+     existing: the programmes already in TrackMate 6 (to avoid doubles), now: timestamp
+   }
+  */
+  function convert(exp, ctx) {
+    if (!exp || exp.app !== "TrackMate" || exp.kind !== "tm5-export") throw new Error("not-tm5");
+    const M = ctx.M, L = ctx.L;
+    const imperial = exp.profile && exp.profile.units === "imperial";
+    const report = { programmes: [], skipped: [], renamed: 0, newExercises: [], dncDays: 0, completed: 0, logged: 0 };
+    const customs = new Map();
+    const renamed = new Set();
+    const programmes = [], logs = {};
+    let activeId = null;
+
+    /* TrackMate 5 kept kg to one decimal, so 135 lb came back as 134.9. That is never more than
+       0.11 lb out, so the nearest half pound is exactly what was typed (135, 52.5). */
+    const kgOf = (v) => {
+      const kg = num(v);
+      if (kg == null || kg <= 0) return null;
+      return imperial ? (Math.round((kg / KG_PER_LB) * 2) / 2) * KG_PER_LB : Math.round(kg * 100) / 100;
+    };
+
+    const nameFor = (oldName, ex) => {
+      let name = ctx.oldNames[oldName] || oldName;
+      let meta = ctx.lookup(name);
+      if (!meta) {
+        // A different capital letter or spacing
+        const alt = ctx.lookup(name.replace(/\s+/g, " ").trim(), true);
+        if (alt) { meta = alt; name = alt.name; }
+      }
+      if (name !== oldName) renamed.add(oldName);
+      if (!meta) {
+        // Not in the library: keep it as the person's own exercise
+        if (!customs.has(name)) {
+          const type = ex.cardio === "yoga" || ex.cardio === "single" ? "session" : ex.cardio ? "cardio" : "strength";
+          const cat = CATEGORIES.indexOf(ex.category) >= 0 ? ex.category : type === "strength" ? "Core" : ex.cardio === "yoga" ? "Yoga" : "Cardio";
+          customs.set(name, { name: name, category: cat, equipment: EQUIP[ex.equipment] || null, type: type, muscles: "", howTo: "Brought across from TrackMate 5.", custom: true });
+          report.newExercises.push(name);
+        }
+        meta = customs.get(name);
+      }
+      return { name: name, meta: meta };
+    };
+
+    /* Equipment: a custom programme keeps what was chosen in the builder; built-in programmes use
+       TrackMate 6's (corrected) library. A workout keeps the equipment only if it was changed. */
+    let custom = false;
+    const planEquip = (ex, meta) => (custom && EQUIP[ex.planEquipment]) || meta.equipment || EQUIP[ex.planEquipment] || null;
+    const chosenEquip = (ex) => ex.equipment && ex.equipment !== ex.equipmentDefault ? EQUIP[ex.equipment] || null : null;
+
+    const itemFor = (ex) => {
+      const { name, meta } = nameFor(ex.name, ex);
+      const it = M.newItem(name, meta, ex.setCount);
+      const kind = L.kindOf(meta);
+      if (kind === "cardio") { it.sets = Math.min(M.MAX_SETS, Math.max(1, ex.setCount || 1)); it.durationMin = minutesFrom(ex) || it.durationMin; }
+      else it.reps = repsFrom(ex, M.cleanReps) || it.reps;
+      it.sets = M.clamp(ex.setCount || it.sets, 1, M.MAX_SETS);
+      it.equipment = planEquip(ex, meta);
+      it.note = cleanNote(ex.notes);
+      return { it: it, kind: kind };
+    };
+
+    const setFor = (s, kind) => {
+      if (!s || typeof s !== "object") return null;
+      if (kind === "cardio") {
+        const min = num(s.t);
+        return min > 0 ? { min: min, intensity: num(s.inten), incline: num(s.inc) } : null;
+      }
+      if (kind === "timed") {
+        const sec = num(s.r) || (num(s.t) ? num(s.t) * 60 : null);
+        return sec > 0 ? { sec: Math.round(sec) } : null;
+      }
+      const reps = num(s.r);
+      if (!(reps > 0)) return null;
+      const out = { kg: kgOf(s.w), reps: Math.round(reps) };
+      if (s.ss === true) out.ss = true;              // superset marker, kept for 6.3.0
+      return out;
+    };
+
+    const existingNames = new Set((ctx.existing || []).map((p) => p.name.toLowerCase()));
+    const already = (s) => (ctx.existing || []).find((p) => p.importedFrom && p.importedFrom.app === "TrackMate 5" && p.importedFrom.series === s.name);
+
+    (exp.series || []).forEach((s) => {
+      const prev = already(s);
+      if (prev) { report.skipped.push({ name: s.name, as: prev.name }); return; }
+      const days = Array.isArray(s.days) ? s.days : [];
+      custom = !!s.custom;
+      const hasData = (d) => d.completed || d.dnc || d.exercises.some((e) => e.dnc || (e.sets || []).some(Boolean));
+      let dayCount = 0;
+      days.forEach((d) => { if (d.exercises.length || hasData(d)) dayCount = Math.max(dayCount, d.day + 1); });
+      if (!dayCount) { report.skipped.push({ name: s.name, empty: true }); return; }
+      const weekCount = M.clamp(s.weeks || 6, 1, M.MAX_WEEKS);
+      dayCount = Math.min(dayCount, M.MAX_DAYS);
+
+      let name = (s.name || "TrackMate 5 programme").trim();
+      if (existingNames.has(name.toLowerCase())) name = name + " (TrackMate 5)";
+      existingNames.add(name.toLowerCase());
+      const p = M.createProgramme(name, weekCount, dayCount);
+      p.source = "tm5";
+      p.importedFrom = { app: "TrackMate 5", series: s.name, exportedAt: exp.exportedAt || null };
+      const byKey = {};
+      days.forEach((d) => { if (d.week <= weekCount && d.day < dayCount) byKey[d.week + "-" + d.day] = d; });
+
+      const titleOf = (d) => {
+        const t = String((d && (d.theme || d.title)) || "").trim();
+        return t && !/^day\s*\d+$/i.test(t) ? t.charAt(0) + t.slice(1).toLowerCase() : null;
+      };
+
+      /* Each day's main plan is the one most weeks used (a one-off change in Week 1 stays a one-off).
+         Weeks with the same exercises share its items (and ids); the rest become changed weeks. */
+      const built = {};     // "w-d" -> [{ it, kind }]
+      for (let d = 0; d < dayCount; d++) {
+        const plans = {};
+        for (let w = 1; w <= weekCount; w++) {
+          const src = byKey[w + "-" + d];
+          built[w + "-" + d] = src ? src.exercises.map(itemFor) : [];
+          plans[w] = { title: titleOf(src) || p.days[d].title, items: built[w + "-" + d].map((x) => x.it) };
+        }
+        const groups = [];
+        for (let w = 1; w <= weekCount; w++) {
+          const g = groups.find((x) => M.samePlan(plans[x[0]], plans[w]));
+          if (g) g.push(w); else groups.push([w]);
+        }
+        const main = groups.reduce((best, g) => (g.length > best.length ? g : best), groups[0]);
+        const baseW = main[0];
+        p.days[d] = plans[baseW];
+        for (let w = 1; w <= weekCount; w++) {
+          const k = w + "-" + d;
+          if (main.indexOf(w) >= 0) {
+            if (w !== baseW) built[k] = built[k].map((x, i) => ({ it: built[baseW + "-" + d][i].it, kind: x.kind }));
+          } else {
+            p.overrides[k] = plans[w];
+          }
+        }
+      }
+
+      // Logged workouts
+      const pl = {};
+      let completed = 0, logged = 0, first = null;
+      Object.keys(byKey).forEach((k) => {
+        const d = byKey[k];
+        const items = built[k] || [];
+        const log = { startedAt: null, lastAt: null, completedAt: null, durationSec: null, plan: null, items: {} };
+        let any = false;
+        d.exercises.forEach((ex, i) => {
+          const x = items[i];
+          if (!x) return;
+          const sets = (ex.sets || []).map((st) => setFor(st, x.kind));
+          const il = { equipment: chosenEquip(ex) || x.it.equipment || null, sets: sets };
+          if (ex.dnc) il.dnc = true;
+          if (sets.some(Boolean) || ex.dnc) any = true;
+          log.items[x.it.id] = il;
+        });
+        if (!any && !d.completed && !d.dnc) return;
+        const plan = { title: (p.overrides[k] || p.days[d.day]).title, items: items.map((x) => x.it) };
+        log.startedAt = d.startedAt || d.completedAt || d.dncAt || null;
+        log.lastAt = d.endedAt || d.completedAt || d.dncAt || d.startedAt || null;
+        if (d.completed) {
+          log.plan = M.clone(plan);
+          log.completedAt = d.completedAt;
+          log.durationSec = d.durationSec != null ? Math.round(d.durationSec)
+            : d.endedAt && d.startedAt && d.endedAt > d.startedAt ? Math.round((d.endedAt - d.startedAt) / 1000) : null;
+          completed++;
+        }
+        if (d.dnc) { log.dnc = true; log.dncAt = d.dncAt || null; report.dncDays++; }
+        if (any) logged++;
+        const t = log.startedAt || log.lastAt;
+        if (t && (first == null || t < first)) first = t;
+        pl[k] = log;
+      });
+
+      p.createdAt = s.createdAt || first || ctx.now;
+      p.updatedAt = ctx.now;
+      programmes.push(p);
+      if (Object.keys(pl).length) logs[p.id] = pl;
+      if (s.name === exp.activeSeries) activeId = p.id;
+      report.completed += completed;
+      report.logged += logged;
+      report.programmes.push({ id: p.id, name: p.name, from: s.name, weeks: weekCount, days: dayCount, completed: completed, logged: logged });
+    });
+
+    // Profile and settings
+    const pr = exp.profile || {};
+    let profile = null;
+    if (pr && (pr.name || pr.height || pr.weight)) {
+      let h = num(pr.height), w = num(pr.weight);
+      const heightCm = h ? (imperial && h < 100 ? h * 2.54 : h) : null;     // imperial profiles keep inches
+      const weightKg = w ? (imperial ? w * KG_PER_LB : w) : null;
+      profile = {
+        name: String(pr.name || "").slice(0, 40),
+        sex: pr.sex === "male" || pr.sex === "female" ? pr.sex : "",
+        heightCm: heightCm ? Math.round(heightCm * 10) / 10 : null,
+        weightKg: weightKg ? Math.round(weightKg * 10) / 10 : null,
+        age: Number.isInteger(pr.age) ? pr.age : (num(pr.age) ? Math.round(num(pr.age)) : null)
+      };
+    }
+    const prefs = exp.prefs || {};
+    const settings = {
+      units: imperial ? "imperial" : "metric",
+      heightUnit: imperial ? "ftin" : "cm",
+      theme: prefs.theme === "invert" ? "dark" : "light",
+      continueMode: prefs.continueMode === "resume" ? "resume" : "next",
+      suggested: prefs.suggestedWeightsEnabled === true
+    };
+
+    report.renamed = renamed.size;
+    return {
+      programmes: programmes, logs: logs, activeId: activeId, customExercises: Array.from(customs.values()),
+      profile: profile, settings: settings, oneRM: { oneRM: exp.oneRM || null, oneRMEquip: exp.oneRMEquip || null },
+      exportedAt: exp.exportedAt || null, report: report
+    };
+  }
+
+  /* A quick look at what a file holds, for the preview before importing. */
+  function summary(exp) {
+    const series = (exp.series || []).map((s) => ({
+      name: s.name,
+      completed: (s.days || []).filter((d) => d.completed).length,
+      last: (s.days || []).reduce((m, d) => Math.max(m, d.completedAt || 0), 0) || null,
+      active: s.name === exp.activeSeries
+    }));
+    return { exportedAt: exp.exportedAt || null, name: exp.profile && exp.profile.name || "", series: series,
+      completed: series.reduce((n, s) => n + s.completed, 0) };
+  }
+
+  const api = { convert, summary, repsFrom, KG_PER_LB };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.TMImport5 = api;
+})(typeof window !== "undefined" ? window : globalThis);

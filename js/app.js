@@ -13,8 +13,8 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.0.0";
-  const BUILD = "draft 2b.1";
+  const VERSION = "6.1.0";
+  const BUILD = "draft 1";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const L = window.TMLog;
@@ -75,8 +75,10 @@
   function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      return true;
     } catch (e) {
       toast("Couldn't save on this phone. Its storage may be full or blocked.");
+      return false;
     }
   }
 
@@ -201,12 +203,19 @@
     return name + " (" + n + ")";
   }
   /* Next workout: the first day not finished yet. */
+  /* Next workout: the first day that isn't finished. Days without exercises (rest days) and days
+     marked Did Not Complete in TrackMate 5 are skipped, as TrackMate 5 did. */
   function nextUp(p) {
     const done = (state.logs[p.id] || {});
+    let last = null;
     for (let w = 1; w <= p.weekCount; w++)
-      for (let d = 0; d < p.dayCount; d++)
-        if (!(done[w + "-" + d] && done[w + "-" + d].completedAt)) return { week: w, day: d };
-    return { week: p.weekCount, day: p.dayCount - 1, finished: true };
+      for (let d = 0; d < p.dayCount; d++) {
+        if (!workoutPlan(p, w, d).items.length) continue;
+        last = { week: w, day: d };
+        const lg = done[w + "-" + d];
+        if (!(lg && (lg.completedAt || lg.dnc))) return { week: w, day: d };
+      }
+    return last ? Object.assign(last, { finished: true }) : { week: 1, day: 0 };
   }
 
   /* ================= Navigation ================= */
@@ -246,10 +255,10 @@
   }
 
   /* ================= Screens ================= */
-  function header(withBack) {
+  function header(withBack, noLogo) {
     return '<header class="header">' +
       (withBack ? '<button class="link-back" data-act="back">‹ Back</button>' : "<span></span>") +
-      '<button class="header-logo-btn" data-act="home" aria-label="Home"><img class="header-logo" src="assets/TrackMate_logo_icon.png" alt="TrackMate"></button>' +
+      (noLogo ? "<span></span>" : '<button class="header-logo-btn" data-act="home" aria-label="Home"><img class="header-logo" src="assets/TrackMate_logo_icon.png" alt="TrackMate"></button>') +
       '<button class="menu-btn" data-act="menu" aria-label="Menu" aria-haspopup="true">' + ICON.menu + "</button></header>";
   }
 
@@ -301,7 +310,7 @@
     return same ? w(done[0].kg) + " × " + done.map((s) => s.reps).join(", ") : done.map((s) => (s.kg == null ? "BW" : fmtW(s.kg)) + "×" + s.reps).join(", ") + " " + weightUnit();
   }
 
-  function workoutCard(ctx, it) {
+  function workoutCard(ctx, it, idx) {
     const meta = exMeta(it.exercise);
     const kind = L.kindOf(meta);
     const il = ctx.log && ctx.log.items[it.id];
@@ -338,11 +347,15 @@
       ? '<button class="equip-tag equip-btn" data-act="wo-equip" data-id="' + it.id + '" aria-label="Equipment: ' + esc(equip ? TM_EQUIPMENT[equip] : "not set") + '. Tap to change">' + (equip ? EQUIP_SHORT[equip] : "Equip") + " " + ICON.down + "</button>"
       : '<span class="equip-tag">' + (kind === "cardio" ? "Cardio" : "Stretch") + "</span>";
     return '<section class="card wo-card' + (done === it.sets ? " wo-card--done" : "") + '" id="card-' + it.id + '">' +
-      '<div class="wo-card-head"><h2 class="wo-ex">' + esc(it.exercise) + "</h2>" +
+      '<h2 class="wo-ex">' + esc(it.exercise) + "</h2>" +
       '<div class="wo-tools">' + tag +
       '<button class="icon-btn" data-act="wo-info" data-id="' + it.id + '" aria-label="How to do ' + esc(it.exercise) + '">' + ICON.info + "</button>" +
-      (ctx.locked ? "" : '<button class="icon-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
-      "</div></div>" +
+      (ctx.locked ? "" :
+        '<span class="spacer"></span>' +
+        '<button class="icon-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="-1" aria-label="Move ' + esc(it.exercise) + ' up"' + (idx === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
+        '<button class="icon-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="1" aria-label="Move ' + esc(it.exercise) + ' down"' + (idx === ctx.plan.items.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
+        '<button class="icon-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
+      "</div>" +
       (it.note ? '<p class="small muted" style="margin:-4px 0 0">' + esc(it.note) + "</p>" : "") +
       (last ? '<div class="wo-last"><strong>Week ' + last.week + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
       '<div class="set-head' + (kind === "timed" ? " set-row--one" : "") + '"><span class="set-head-main">' + head + "</span><span></span></div>" +
@@ -389,16 +402,23 @@
             : '<button class="btn btn-teal btn-block" data-act="open-day" data-pid="' + p.id + '" data-week="' + n.week + '" data-day="' + n.day + '">Add exercises to this day</button>') +
           "</section>";
       }
-      const profileNudge = !state.profile.name
+      const fresh = !Object.keys(state.programmes).length;
+      const tm5 = fresh ? tm5Status() : null;
+      const profileNudge = !state.profile.name && !(tm5 && tm5.found)
         ? '<div class="banner">Set up your profile so TrackMate knows your units and can greet you by name.</div>' : "";
-      return '<main class="screen">' + header(false) +
+      const importCard = !fresh ? "" : (tm5 && tm5.found)
+        ? '<section class="card import-card"><strong>Your TrackMate 5 workouts are on this phone.</strong><span class="small muted">Bring your programmes and every workout you\'ve logged across to TrackMate 6.</span>' +
+          '<button class="btn btn-teal btn-block" data-act="menu-go" data-to="import5">Bring them across</button></section>'
+        : '<button class="text-btn" style="align-self:center" data-act="menu-go" data-to="import5">Coming from TrackMate 5? Bring your workouts across ›</button>';
+      return '<main class="screen screen--home">' + header(false, true) +
         '<img class="welcome-logo" src="assets/logo-trackmate.png" alt="TrackMate">' +
         '<h1 class="welcome-title">' + (name ? "Welcome back, " + esc(name) + "!" : "Welcome!") + "</h1>" +
         '<p class="welcome-tagline">TrackMate: Your Training Buddy.</p>' +
-        profileNudge + backupBanner() + iosTip() + upnext +
+        profileNudge + backupBanner() + iosTip() + (fresh && tm5 && tm5.found ? importCard : "") + upnext +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">' + (state.profile.name ? "Edit Profile" : "Setup Profile") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="programmes">Select a Program</button>' +
         '<button class="btn btn-teal btn-block" data-act="continue">Continue to Workouts</button>' +
+        (fresh && !(tm5 && tm5.found) ? importCard : "") +
         '<p class="footer-note">Version ' + VERSION + " · " + BUILD + "<br>© 2026 TrackMate. All rights reserved.</p></main>";
     },
 
@@ -444,6 +464,7 @@
         (state.lastBackupAt ? fmtDate(state.lastBackupAt) + " (" + since(state.lastBackupAt) + ")" : "never") + ".</strong></p>" +
         '<button class="btn btn-teal btn-block" data-act="backup">' + ICON.download + " Back up everything</button>" +
         '<button class="btn btn-outline btn-block" data-act="restore">Restore from a backup</button>' +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="import5">Bring across from TrackMate 5</button>' +
         '<p class="hint" style="margin:0">A backup is one file with your profile, settings, programmes and every workout you\'ve logged. ' + (isIOS() ? "Choose <strong>Save to Files</strong> (or iCloud Drive), or email it to yourself." : "It goes into your <strong>Downloads</strong> folder. Copy it to Google Drive or email it to yourself, so it\'s safe if you lose your phone.") +
         " Restoring replaces what\'s on this phone with the backup.</p></section>" +
         '<button class="btn btn-danger btn-pill btn-block" data-act="reset-all">Reset All Data</button>' +
@@ -592,7 +613,7 @@
       const rows = list.map((x) =>
         '<div class="hist-row"><button class="card hist-series" data-act="open-workout" data-pid="' + p.id + '" data-week="' + x.week + '" data-day="' + x.day + '">' +
         '<span class="hist-text"><span class="hist-title">Week ' + x.week + " · Day " + (x.day + 1) + " — " + esc(x.title) + "</span>" +
-        '<span class="hist-meta">' + (x.completed
+        '<span class="hist-meta">' + (x.dnc ? '<span class="hist-dnc">Did not complete</span>' + (x.when ? " · " + esc(fmtDate(x.when)) : "") + (x.sets ? " · " + plural(x.sets, "set") : "") : x.completed
           ? esc(fmtDate(x.when)) + (x.durationSec ? " · " + fmtMinutes(x.durationSec) : "") + " · " + plural(x.sets, "set")
           : '<span class="hist-open">In progress</span> · ' + plural(x.sets, "set") + " so far") + "</span></span>" + ICON.right + "</button>" +
         '<button class="icon-btn hist-del" data-act="hist-del" data-week="' + x.week + '" data-day="' + x.day + '" aria-label="Delete Week ' + x.week + " Day " + (x.day + 1) + '">' + ICON.trash + "</button></div>").join("");
@@ -602,6 +623,34 @@
         (rows ? '<button class="btn btn-danger btn-pill btn-block" data-act="hist-del-all">Delete all workouts in this programme</button>' +
           '<p class="hint" style="margin:0">Deleting clears the sets you logged. The programme itself stays in Programs.</p>' : "") +
         "</main>";
+    },
+
+    import5() {
+      const st = tm5Status();
+      const hand = st.handoff ? TMImport5.summary(st.handoff) : null;
+      const before = Object.values(state.programmes).filter((p) => p.importedFrom && p.importedFrom.app === "TrackMate 5");
+      const ready = hand
+        ? '<section class="card import-card"><strong>Ready to bring across</strong>' +
+          '<span class="small muted">Saved by TrackMate 5' + (hand.exportedAt ? " on " + esc(fmtDateLong(Date.parse(hand.exportedAt))) : "") + (hand.name ? " for " + esc(hand.name) : "") + ".</span>" +
+          '<ul class="import-list">' + hand.series.map((x) => "<li><span>" + esc(x.name) + (x.active ? ' <span class="badge">Active</span>' : "") + '</span><span class="muted">' + plural(x.completed, "workout") + "</span></li>").join("") + "</ul>" +
+          '<button class="btn btn-teal btn-block" data-act="tm5-handoff">Bring it across</button></section>'
+        : st.raw
+          ? '<section class="card import-card"><strong>TrackMate 5 is on this phone</strong>' +
+            '<span class="small">First get your data ready in TrackMate 5: check it says <strong>Version 5.8.0</strong> or later on its Home screen, then go to Menu › Settings › <strong>Move to TrackMate 6</strong>. It brings you straight back here.</span>' +
+            '<a class="btn btn-outline btn-block" href="../trackmate/">Open TrackMate 5</a></section>'
+          : "";
+      return '<main class="screen">' + header(true) + '<h1 class="screen-title">From TrackMate 5</h1>' +
+        '<p class="screen-subtitle">Bring your programmes and every workout you logged across. Nothing in TrackMate 5 is changed or deleted, so you can keep using it.</p>' +
+        ready +
+        '<p class="section-label">' + (ready ? "Or from a file" : "From a file") + "</p>" +
+        '<section class="card"><ol class="steps">' +
+        "<li>Open TrackMate 5 (version 5.8.0 or later).</li>" +
+        "<li>Go to Menu › Settings › <strong>Move to TrackMate 6</strong>. It saves a file" + (isIOS() ? " (choose <strong>Save to Files</strong>)." : " to your Downloads.") + "</li>" +
+        "<li>Come back here and choose that file.</li></ol>" +
+        '<button class="btn btn-outline btn-block" data-act="tm5-file">Choose the file</button>' +
+        '<p class="hint" style="margin:0">Use this for another phone, or if TrackMate 5 is a Home Screen app on an iPhone: those keep their data separate from Safari.</p></section>' +
+        (before.length ? '<p class="hint" style="margin:0">Already brought across: ' + esc(before.map((p) => p.name).join(", ")) + ". Bringing the same programme again is skipped, so nothing doubles up.</p>" : "") +
+        '<input type="file" id="tm5-file" hidden></main>';
     },
 
     workout(params) {
@@ -641,6 +690,7 @@
         (p.dayCount > 1 ? tabs("Day", p.dayCount, day, "wo-day", dayDone) : "") +
         "</div>" +
         doneCard +
+        (log && log.dnc && !locked ? '<section class="dnc-card" role="status"><strong>Did not complete</strong> This day was marked Did Not Complete in TrackMate 5, so it\'s skipped when finding your next workout. You can still log it.</section>' : "") +
         (plan.items.length ? '<p class="hint wo-legend">Grey numbers are a guide: tap a set to log it, or tick it to log the grey numbers. Weights in ' + wUnit + ".</p>" : '<section class="card"><p class="muted" style="margin:0">No exercises on this day yet.</p></section>') +
         cards +
         (locked ? "" :
@@ -1179,11 +1229,9 @@
     let sets = it.sets;
     const logged = loggedCount(ctx, it);
     openSheet("<h2>" + esc(it.exercise) + "</h2>" +
-      '<p class="muted small">' + (ctx.frozen ? "This workout was completed, so changes apply to it only." : "Swaps and set changes ask which weeks they apply to. Moving and removing change this day only.") + "</p>" +
+      '<p class="muted small">' + (ctx.frozen ? "This workout was completed, so changes apply to it only." : "Swaps and set changes ask which weeks they apply to. Removing changes this day only.") + "</p>" +
       '<button class="btn btn-outline btn-block" data-act="wo-swap">Swap exercise</button>' +
       '<div class="switch-row"><span>' + (kind === "cardio" ? "Rounds" : "Sets") + '</span><div class="stepper"><button class="icon-btn" data-act="wo-sets" data-dir="-1" aria-label="Fewer">' + ICON.minus + '</button><output id="wo-sets">' + sets + '</output><button class="icon-btn" data-act="wo-sets" data-dir="1" aria-label="More">' + ICON.plus + "</button></div></div>" +
-      '<div class="btn-row"><button class="btn btn-outline btn-small" data-act="wo-move" data-dir="-1"' + (idx === 0 ? " disabled" : "") + ">" + ICON.up + " Move up</button>" +
-      '<button class="btn btn-outline btn-small" data-act="wo-move" data-dir="1"' + (idx === n - 1 ? " disabled" : "") + ">" + ICON.down + " Move down</button></div>" +
       '<button class="btn btn-danger btn-pill btn-block" data-act="wo-remove">Remove from this day</button>' +
       '<button class="btn btn-teal btn-block" data-act="wo-opt-done">Done</button>', {
       onAct(act, el) {
@@ -1384,6 +1432,97 @@
     });
   }
 
+  /* ================= TrackMate 5 import (6.1.0) ================= */
+  /* TrackMate 5 (5.8.0+) leaves its export here for us. TrackMate 6 only ever READS TrackMate 5's keys. */
+  const HANDOFF_KEY = "trackmate6Handoff";
+  function readHandoff() {
+    try { const d = JSON.parse(localStorage.getItem(HANDOFF_KEY)); return d && d.app === "TrackMate" && d.kind === "tm5-export" ? d : null; } catch (e) { return null; }
+  }
+  function tm5Status() {
+    const handoff = readHandoff();
+    let raw = false;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        if (k === "trackmateProfile" || k === "trackmateHistoryLog" || k.indexOf("trackmateWorkoutState") === 0) { raw = true; break; }
+      }
+    } catch (e) { /* storage blocked */ }
+    return { handoff: handoff, raw: raw, found: Boolean(handoff || raw) };
+  }
+  const LIB_LOWER = new Map(TM_EXERCISES.map((e) => [e.name.toLowerCase(), e]));
+  function importCtx() {
+    return {
+      M: M, L: L, oldNames: TM_OLD_EXERCISE_NAMES, existing: Object.values(state.programmes), now: Date.now(),
+      lookup: (n, loose) => LIB.get(n) || customExercises().find((e) => e.name === n) || (loose ? LIB_LOWER.get(n.toLowerCase()) : null) || null
+    };
+  }
+  function previewImport(exp) {
+    let out;
+    try { out = TMImport5.convert(exp, importCtx()); } catch (e) { toast("That file isn't from TrackMate 5's Move to TrackMate 6."); return; }
+    const r = out.report;
+    if (!out.programmes.length) {
+      toast(r.skipped.some((x) => !x.empty) ? "Everything in this file has already been brought across." : "There's nothing to bring across in this file.");
+      return;
+    }
+    const notes = [
+      r.renamed ? plural(r.renamed, "exercise name") + " updated to match TrackMate 6's exercise list." : "",
+      r.newExercises.length ? plural(r.newExercises.length, "exercise") + " added as your own: " + r.newExercises.join(", ") + "." : "",
+      r.dncDays ? plural(r.dncDays, "day") + " marked Did Not Complete come across as skipped days." : "",
+      out.oneRM && out.oneRM.oneRM ? "Your 1RM results are kept for the 1RM test (version 6.2.0)." : ""
+    ].filter(Boolean);
+    const skipped = r.skipped.filter((x) => !x.empty);
+    openSheet("<h2>Bring this across?</h2>" +
+      '<ul class="import-list">' + r.programmes.map((x) => "<li><span>" + esc(x.name) + '</span><span class="muted">' + plural(x.completed, "workout") + "</span></li>").join("") + "</ul>" +
+      (skipped.length ? '<p class="hint" style="margin:0">Already here, so left out: ' + esc(skipped.map((x) => x.name).join(", ")) + ".</p>" : "") +
+      (notes.length ? '<ul class="import-notes">' + notes.map((n) => "<li>" + esc(n) + "</li>").join("") + "</ul>" : "") +
+      (out.profile ? '<div class="switch-row"><span>Use my TrackMate 5 profile<br><span class="small muted">Name, body details, kg or lb, dark mode</span></span>' +
+        '<label class="switch"><input type="checkbox" id="tm5-profile"' + (!state.profile.name ? " checked" : "") + ' aria-label="Use my TrackMate 5 profile"><span></span></label></div>' : "") +
+      '<button class="btn btn-teal btn-block" data-act="tm5-apply">Bring it across</button>' +
+      '<button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+      onAct(act) {
+        if (act !== "tm5-apply") return;
+        const withProfile = Boolean((document.getElementById("tm5-profile") || {}).checked);
+        closeSheet();
+        applyImport(out, withProfile);
+        return true;
+      }
+    });
+  }
+  function applyImport(out, withProfile) {
+    out.programmes.forEach((p) => { state.programmes[p.id] = p; state.order.push(p.id); });
+    Object.keys(out.logs).forEach((pid) => { state.logs[pid] = out.logs[pid]; });
+    const have = new Set(allExercises().map((e) => e.name));
+    out.customExercises.forEach((e) => { if (!have.has(e.name)) state.customExercises.push(e); });
+    if (withProfile && out.profile) {
+      state.profile = out.profile;
+      Object.assign(state.settings, out.settings);
+      applyTheme();
+    }
+    if (!state.activeId || !state.programmes[state.activeId]) state.activeId = out.activeId || out.programmes[0].id;
+    state.tm5 = { importedAt: Date.now(), exportedAt: out.exportedAt, oneRM: out.oneRM };
+    if (!save()) {
+      state = load();          // back to what was saved before
+      applyTheme(); render();
+      toast("Couldn't bring it across: this phone's storage for TrackMate is full. Nothing was changed.");
+      return;
+    }
+    stack.length = 0; route = { name: "home", params: {} };
+    go("history");
+    window.scrollTo(0, 0);
+    toast("Brought across: " + plural(out.programmes.length, "programme") + " and " + plural(out.report.completed, "workout") + ".");
+  }
+  function readTm5File(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data = null;
+      try { data = JSON.parse(reader.result); } catch (e) { /* not JSON */ }
+      if (data && data.app === "TrackMate" && data.kind === "backup") { toast("That's a TrackMate 6 backup. Restore it from Settings instead."); return; }
+      if (!data || data.kind !== "tm5-export") { toast("That file isn't from TrackMate 5's Move to TrackMate 6."); return; }
+      previewImport(data);
+    };
+    reader.readAsText(file);
+  }
+
   /* ================= Menu ================= */
   function openMenu() {
     const item = (act, label, extra, soon) => '<button class="menu-item" data-act="' + act + '"' + (extra || "") + (soon ? ' aria-disabled="true"' : "") + "><span>" + label + "</span>" + (soon ? "<small>" + soon + "</small>" : "") + "</button>";
@@ -1530,6 +1669,14 @@
     "wo-info": (el) => { const ctx = currentWorkout(); const it = ctx && itemOf(ctx, el.dataset.id); if (it) infoSheet(it.exercise); },
     "wo-equip": (el) => equipSheet(el.dataset.id),
     "wo-options": (el) => optionsSheet(el.dataset.id),
+    "wo-move-card": (el) => {
+      const id = el.dataset.id, dir = Number(el.dataset.dir);
+      changeWorkoutDay((plan) => { const j = plan.items.findIndex((x) => x.id === id), k = j + dir; if (j >= 0 && k >= 0 && k < plan.items.length) [plan.items[j], plan.items[k]] = [plan.items[k], plan.items[j]]; }, false, true);
+      const btn = document.querySelector('[data-act="wo-move-card"][data-id="' + id + '"][data-dir="' + dir + '"]');
+      if (btn && !btn.disabled) btn.focus({ preventScroll: true });
+      const card = document.getElementById("card-" + id);
+      if (card) { card.scrollIntoView({ block: "nearest" }); card.classList.add("wo-card--moved"); setTimeout(() => card.classList.remove("wo-card--moved"), 600); }
+    },
     set: (el) => setSheet(el.dataset.id, Number(el.dataset.i)),
     "set-tick": (el) => {
       const ctx = currentWorkout();
@@ -1579,6 +1726,8 @@
       });
     },
     backup: () => backupNow(),
+    "tm5-file": () => document.getElementById("tm5-file").click(),
+    "tm5-handoff": () => { const d = readHandoff(); if (d) previewImport(d); else toast("TrackMate 5's data isn't here any more. Choose the file instead."); },
     "rest-add": () => { if (state.rest) { state.rest.until = Math.max(state.rest.until, Date.now()) + 30000; save(); const s = document.getElementById("rest-slot"); if (s) s.innerHTML = restHtml(); } },
     "rest-skip": () => { state.rest = null; save(); const s = document.getElementById("rest-slot"); if (s) s.innerHTML = ""; },
     "open-series": (el) => go("series", { pid: pidOf(el) }),
@@ -1798,6 +1947,7 @@
     if (el.dataset && el.dataset.act === "toggle") ACTIONS.toggle(el);
     if (el.id === "import-file" && el.files && el.files[0]) { importProgrammeFile(el.files[0]); el.value = ""; }
     if (el.id === "restore-file" && el.files && el.files[0]) { restoreFile(el.files[0]); el.value = ""; }
+    if (el.id === "tm5-file" && el.files && el.files[0]) { readTm5File(el.files[0]); el.value = ""; }
   });
   document.addEventListener("input", (ev) => { if (ev.target.closest && ev.target.closest("#profile-form")) updateBmi(); });
   document.addEventListener("keydown", (ev) => {
@@ -1811,6 +1961,12 @@
 
   /* ================= Start ================= */
   applyTheme();
+  /* TrackMate 5's "Move to TrackMate 6" opens TrackMate 6 at #import */
+  if (location.hash === "#import") {
+    stack.push({ name: "home", params: {} });
+    route = { name: "import5", params: {} };
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* fine */ }
+  }
   render();
   const splash = document.getElementById("tm-splash");
   if (splash) {

@@ -171,9 +171,9 @@
   function workoutsOf(p, logs, planFor, kindFor) {
     const out = [];
     each(p, logs, (w, d, lg) => {
-      if (!lg.completedAt && !hasAnything(lg)) return;
+      if (!lg.completedAt && !lg.dnc && !hasAnything(lg)) return;
       const plan = lg.plan || planFor(p, w, d);
-      out.push({ week: w, day: d, title: plan.title, when: lg.completedAt || lg.lastAt || lg.startedAt, completed: Boolean(lg.completedAt),
+      out.push({ week: w, day: d, title: plan.title, when: lg.completedAt || lg.lastAt || lg.startedAt || lg.dncAt, completed: Boolean(lg.completedAt), dnc: Boolean(lg.dnc && !lg.completedAt),
         durationSec: lg.durationSec, sets: totals(plan, lg, kindFor).setsDone });
     });
     return out.sort((a, b) => (b.when || 0) - (a.when || 0) || b.week - a.week || b.day - a.day);
