@@ -14,9 +14,10 @@
   "use strict";
 
   const VERSION = "6.0.0";
-  const BUILD = "draft 1.2";
+  const BUILD = "draft 2a";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
+  const L = window.TMLog;
   const $app = document.getElementById("app");
   const $overlay = document.getElementById("overlay-root");
 
@@ -41,30 +42,33 @@
     return {
       schema: 1,
       profile: { name: "", sex: "", heightCm: null, weightKg: null, age: null },
-      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next" },
+      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next", hideIosTip: false },
       programmes: {},
       order: [],
       activeId: null,
       picker: { lastCategory: "All", lastSets: M.DEFAULT_SETS },
       customExercises: [],
       logs: {},
+      lastViewed: null,
       lastBackupAt: null,
       createdAt: Date.now()
     };
   }
-  function load() {
+  function fromSaved(s) {
     const d = defaults();
+    return Object.assign(d, s, {
+      profile: Object.assign(d.profile, s.profile),
+      settings: Object.assign(d.settings, s.settings),
+      picker: Object.assign(d.picker, s.picker),
+      logs: s.logs && typeof s.logs === "object" ? s.logs : {}
+    });
+  }
+  function load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return d;
-      const s = JSON.parse(raw);
-      return Object.assign(d, s, {
-        profile: Object.assign(d.profile, s.profile),
-        settings: Object.assign(d.settings, s.settings),
-        picker: Object.assign(d.picker, s.picker)
-      });
+      return raw ? fromSaved(JSON.parse(raw)) : defaults();
     } catch (e) {
-      return d;
+      return defaults();
     }
   }
   let state = load();
@@ -112,6 +116,30 @@
     const m = p.heightCm / 100;
     return round1(p.weightKg / (m * m));
   }
+  /* Weights are stored in kg and shown in the person's units */
+  function kindFor(name) { return L.kindOf(exMeta(name)); }
+  function fmtNum(n) { return String(Math.round(n * 10) / 10).replace(/\.0$/, ""); }
+  function fmtW(kg) { return kg == null ? "" : fmtNum(units() === "imperial" ? kgToLb(kg) : kg); }
+  function fmtBig(n) { return Math.round(n).toLocaleString("en-GB"); }
+  function parseNum(text) {
+    const t = String(text == null ? "" : text).trim().replace(",", ".");
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  function fmtClock(sec) {
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const two = (x) => String(x).padStart(2, "0");
+    return h ? h + ":" + two(m) + ":" + two(s) : m + ":" + two(s);
+  }
+  function fmtMinutes(sec) {
+    if (sec == null) return "";
+    const m = Math.max(1, Math.round(sec / 60));
+    return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min";
+  }
+  function fmtDate(ts) {
+    return new Date(ts).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  }
   function itemSummary(it) {
     const meta = exMeta(it.exercise);
     if (isCardioType(meta.type)) {
@@ -133,6 +161,7 @@
     check: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
     plus: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     minus: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+    edit: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     download: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>'
   };
 
@@ -170,7 +199,7 @@
     while (names.has((name + " (" + n + ")").toLowerCase())) n++;
     return name + " (" + n + ")";
   }
-  /* Next workout: the first day not finished yet (workout logging arrives in draft 2). */
+  /* Next workout: the first day not finished yet. */
   function nextUp(p) {
     const done = (state.logs[p.id] || {});
     for (let w = 1; w <= p.weekCount; w++)
@@ -223,6 +252,119 @@
       '<button class="menu-btn" data-act="menu" aria-label="Menu" aria-haspopup="true">' + ICON.menu + "</button></header>";
   }
 
+  /* ================= Workouts ================= */
+  /* A finished workout keeps its own frozen copy of the plan; anything else follows the programme. */
+  function workoutPlan(p, week, day) {
+    const lg = L.getLog(state.logs, p.id, week, day);
+    return lg && lg.plan ? M.clone(lg.plan) : M.planFor(p, week, day);
+  }
+  function workoutCtx(params) {
+    const p = state.programmes[params.pid];
+    if (!p) return null;
+    const week = M.clamp(params.week, 1, p.weekCount), day = M.clamp(params.day, 0, p.dayCount - 1);
+    const log = L.getLog(state.logs, p.id, week, day);
+    return { p: p, week: week, day: day, log: log, plan: workoutPlan(p, week, day), frozen: Boolean(log && log.plan), locked: Boolean(log && log.completedAt) };
+  }
+  function currentWorkout() { return route.name === "workout" ? workoutCtx(route.params) : null; }
+
+  /* The grey guide for a set: the set before it in this workout, otherwise the same set last time. */
+  function setHint(ctx, it, i, kind, last) {
+    const il = ctx.log && ctx.log.items[it.id];
+    for (let j = i - 1; j >= 0; j--) { const s = il && il.sets[j]; if (L.isDone(s, kind)) return { from: "prev", s: s }; }
+    if (last) {
+      if (L.isDone(last.sets[i], kind)) return { from: "last", s: last.sets[i] };
+      for (let j = last.sets.length - 1; j >= 0; j--) if (L.isDone(last.sets[j], kind)) return { from: "last", s: last.sets[j] };
+    }
+    return null;
+  }
+  /* What the tick logs: the grey numbers. null means there isn't enough to go on, so the pop-up opens instead. */
+  function quickValue(it, kind, hint, equip) {
+    if (kind === "cardio") {
+      const min = it.durationMin || (hint && hint.s.min);
+      return min ? { min: min, intensity: (hint && hint.s.intensity) || null, incline: (hint && hint.s.incline) || null } : null;
+    }
+    if (kind === "timed") return { sec: Number(it.reps) || 30 };
+    const target = M.cleanReps(it.reps) || M.DEFAULT_REPS;
+    const reps = /^\d+$/.test(target) ? Number(target) : (hint && hint.from === "prev" ? hint.s.reps : null);
+    const kg = hint ? (hint.s.kg == null ? null : hint.s.kg) : null;
+    const bodyweight = equip === "BW" || (hint && hint.s.kg == null);
+    if (!reps || (kg == null && !bodyweight)) return null;
+    return { kg: kg, reps: reps };
+  }
+  function lastText(last, kind) {
+    const done = last.sets.filter((s) => L.isDone(s, kind));
+    if (kind === "cardio") return done.map((s) => s.min + " min").join(", ");
+    if (kind === "timed") return done.map((s) => s.sec).join(", ") + " sec";
+    const same = done.every((s) => s.kg === done[0].kg);
+    const w = (kg) => kg == null ? "BW" : fmtW(kg) + " " + weightUnit();
+    return same ? w(done[0].kg) + " × " + done.map((s) => s.reps).join(", ") : done.map((s) => (s.kg == null ? "BW" : fmtW(s.kg)) + "×" + s.reps).join(", ") + " " + weightUnit();
+  }
+
+  function workoutCard(ctx, it) {
+    const meta = exMeta(it.exercise);
+    const kind = L.kindOf(meta);
+    const il = ctx.log && ctx.log.items[it.id];
+    const equip = (il && il.equipment) || it.equipment || null;
+    const last = L.lastTime(ctx.p, state.logs, ctx.week, ctx.day, it.exercise, kind, M.planFor);
+    const grey = (v) => '<span class="set-v set-v--grey">' + esc(v) + "</span>";
+    const val = (v) => '<span class="set-v">' + esc(v) + "</span>";
+    let done = 0;
+    let rows = "";
+    for (let i = 0; i < it.sets; i++) {
+      const s = il && il.sets[i];
+      const isD = L.isDone(s, kind);
+      if (isD) done++;
+      const hint = setHint(ctx, it, i, kind, last);
+      let cells;
+      if (kind === "strength") {
+        cells = (isD ? val(s.kg == null ? "BW" : fmtW(s.kg)) : grey(hint && hint.s.kg != null ? fmtW(hint.s.kg) : equip === "BW" || (hint && hint.s.kg == null) ? "BW" : "–")) +
+          (isD ? val(s.reps) : grey(it.reps || M.DEFAULT_REPS));
+      } else if (kind === "cardio") {
+        cells = (isD ? val(s.min) : grey(it.durationMin || (hint && hint.s.min) || "–")) +
+          (isD ? val(s.intensity || "–") : grey((hint && hint.s.intensity) || "–"));
+      } else {
+        cells = isD ? val(s.sec) : grey(it.reps || 30);
+      }
+      rows += '<div class="set-row' + (isD ? " set-row--done" : "") + (kind === "timed" ? " set-row--one" : "") + '">' +
+        '<button class="set-main" data-act="set" data-id="' + it.id + '" data-i="' + i + '" aria-label="' + (kind === "cardio" ? "Round " : "Set ") + (i + 1) + (isD ? ", logged. Tap to change" : ". Tap to log") + '"><span class="set-n">' + (i + 1) + "</span>" + cells + "</button>" +
+        '<button class="set-tick" data-act="set-tick" data-id="' + it.id + '" data-i="' + i + '" aria-pressed="' + isD + '" aria-label="' + (isD ? "Set " + (i + 1) + " done" : "Tick set " + (i + 1) + " done") + '">' + ICON.check + "</button></div>";
+    }
+    const unit = weightUnit() + (equip === "DB" ? " per hand" : "");
+    const head = kind === "strength" ? "<span>SET</span><span>" + esc(unit.toUpperCase()) + "</span><span>REPS</span>"
+      : kind === "cardio" ? "<span>" + (it.sets > 1 ? "ROUND" : "#") + "</span><span>MIN</span><span>EFFORT 1-10</span>"
+      : "<span>SET</span><span>SECONDS</span>";
+    const tag = kind === "strength"
+      ? '<button class="equip-tag equip-btn" data-act="wo-equip" data-id="' + it.id + '" aria-label="Equipment: ' + esc(equip ? TM_EQUIPMENT[equip] : "not set") + '. Tap to change">' + (equip ? EQUIP_SHORT[equip] : "Equip") + " " + ICON.down + "</button>"
+      : '<span class="equip-tag">' + (kind === "cardio" ? "Cardio" : "Stretch") + "</span>";
+    return '<section class="card wo-card' + (done === it.sets ? " wo-card--done" : "") + '" id="card-' + it.id + '">' +
+      '<div class="wo-card-head"><h2 class="wo-ex">' + esc(it.exercise) + "</h2>" +
+      '<div class="wo-tools">' + tag +
+      '<button class="icon-btn" data-act="wo-info" data-id="' + it.id + '" aria-label="How to do ' + esc(it.exercise) + '">' + ICON.info + "</button>" +
+      (ctx.locked ? "" : '<button class="icon-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
+      "</div></div>" +
+      (it.note ? '<p class="small muted" style="margin:-4px 0 0">' + esc(it.note) + "</p>" : "") +
+      (last ? '<div class="wo-last"><strong>Week ' + last.week + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
+      '<div class="set-head' + (kind === "timed" ? " set-row--one" : "") + '"><span class="set-head-main">' + head + "</span><span></span></div>" +
+      rows + "</section>";
+  }
+
+  function backupBanner() {
+    if (!L.completedCount(state.logs)) return "";
+    if (state.lastBackupAt && state.lastBackupAt >= L.lastCompletedAt(state.logs)) return "";   // nothing new since the backup
+    const days = state.lastBackupAt ? Math.floor((Date.now() - state.lastBackupAt) / 86400000) : null;
+    if (state.lastBackupAt && days < 7) return "";
+    return '<div class="banner"><span style="flex:1"><strong>' + (state.lastBackupAt ? "No backup for " + plural(days, "day") + "." : "No backup yet.") +
+      "</strong> Your workouts only live on this phone.</span>" + '<button class="banner-btn" data-act="backup">Back up</button></div>';
+  }
+  function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  function isStandalone() { return window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches); }
+  function iosTip() {
+    if (state.settings.hideIosTip || !isIOS() || isStandalone()) return "";
+    return '<div class="banner banner--teal"><span style="flex:1"><strong>iPhone tip:</strong> tap Share, then <strong>Add to Home Screen</strong>, and open TrackMate from that icon. ' +
+      "Safari can clear a website's saved data if you don't visit it for a while. The Home Screen app keeps it.</span>" +
+      '<button class="banner-btn" data-act="hide-ios-tip">Got it</button></div>';
+  }
+
   const SCREENS = {
     home() {
       const p = activeProgramme();
@@ -230,7 +372,9 @@
       let upnext = "";
       if (p) {
         const n = nextUp(p);
-        const plan = M.planFor(p, n.week, n.day);
+        const plan = workoutPlan(p, n.week, n.day);
+        const lg = L.getLog(state.logs, p.id, n.week, n.day);
+        const started = L.hasAnything(lg) && !(lg && lg.completedAt);
         const rows = plan.items.slice(0, 3).map((it) => "<div><span>" + esc(it.exercise) + '</span><span class="muted">' + esc(itemSummary(it)) + "</span></div>").join("");
         const more = plan.items.length > 3 ? '<span class="muted small">+ ' + (plan.items.length - 3) + " more</span>" : "";
         upnext = '<section class="card" aria-label="Up next">' +
@@ -238,9 +382,10 @@
           '<div><h2 class="upnext-title">Day ' + (n.day + 1) + " — " + esc(plan.title) + '</h2><p class="muted small" style="margin:4px 0 0">' +
           (plan.items.length ? plural(plan.items.length, "exercise") : "No exercises yet") + "</p></div>" +
           (rows ? '<div class="ex-preview">' + rows + more + "</div>" : "") +
-          '<button class="btn btn-teal btn-block" data-act="open-day" data-pid="' + p.id + '" data-week="' + n.week + '" data-day="' + n.day + '">' +
-          (plan.items.length ? "View this workout" : "Add exercises to this day") + "</button>" +
-          '<p class="hint" style="margin:0">Logging sets arrives in the next draft. For now you can build and check your programme.</p>' +
+          (n.finished ? '<p class="small" style="margin:0"><strong>Every workout in this programme is done.</strong> Well done!</p>' : "") +
+          (plan.items.length
+            ? '<button class="btn btn-teal btn-block" data-act="open-workout" data-pid="' + p.id + '" data-week="' + n.week + '" data-day="' + n.day + '">' + (n.finished ? "View last workout" : started ? "Continue workout" : "Start workout") + "</button>"
+            : '<button class="btn btn-teal btn-block" data-act="open-day" data-pid="' + p.id + '" data-week="' + n.week + '" data-day="' + n.day + '">Add exercises to this day</button>') +
           "</section>";
       }
       const profileNudge = !state.profile.name
@@ -249,7 +394,7 @@
         '<img class="welcome-logo" src="assets/logo-trackmate.png" alt="TrackMate">' +
         '<h1 class="welcome-title">' + (name ? "Welcome back, " + esc(name) + "!" : "Welcome!") + "</h1>" +
         '<p class="welcome-tagline">TrackMate: Your Training Buddy.</p>' +
-        profileNudge + upnext +
+        profileNudge + backupBanner() + iosTip() + upnext +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">' + (state.profile.name ? "Edit Profile" : "Setup Profile") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="programmes">Select a Program</button>' +
         '<button class="btn btn-teal btn-block" data-act="continue">Continue to Workouts</button>' +
@@ -294,8 +439,13 @@
         '<button class="btn btn-outline btn-block" data-act="edit-active"' + (p ? "" : " disabled") + ">" + (p ? "Edit Program: " + esc(p.name) : "Edit Program (none in use yet)") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="equipment">Equipment Key</button>' +
         '<p class="section-label">Your data</p>' +
-        '<section class="card"><p class="small muted" style="margin:0">Everything is saved on this phone only. Full backup and restore arrive in the next draft; you can already save each programme as a file from its page.</p></section>' +
+        '<section class="card"><p class="small" style="margin:0">Everything is saved on this phone only. <strong>Last backup: ' +
+        (state.lastBackupAt ? fmtDate(state.lastBackupAt) + " (" + since(state.lastBackupAt) + ")" : "never") + ".</strong></p>" +
+        '<button class="btn btn-teal btn-block" data-act="backup">' + ICON.download + " Back up everything</button>" +
+        '<button class="btn btn-outline btn-block" data-act="restore">Restore from a backup</button>' +
+        '<p class="hint" style="margin:0">A backup is one file with your profile, settings, programmes and every workout you\'ve logged. Save it to Files or Google Drive, or email it to yourself. Restoring replaces what\'s on this phone with the backup.</p></section>' +
         '<button class="btn btn-danger btn-pill btn-block" data-act="reset-all">Reset All Data</button>' +
+        '<input type="file" id="restore-file" hidden>' +
         '<p class="footer-note">TrackMate ' + VERSION + " · " + BUILD + "</p></main>";
     },
 
@@ -379,6 +529,8 @@
       }
       const plan = edit.plan;
       const changed = M.isChanged(p, week, day);
+      const dayLog = L.getLog(state.logs, p.id, week, day);
+      const dayLogged = Boolean(dayLog && dayLog.plan);
       let status;
       if (p.weekCount === 1) status = "";
       else if (week === 1) status = "This is the Week 1 plan. Later weeks follow it unless you change them.";
@@ -402,9 +554,61 @@
         '<p class="section-label">' + esc(p.name) + "</p>" +
         (rows || '<p class="muted small" style="margin:0">No exercises yet.</p>') +
         '<button class="add-row" data-act="picker">+ Add exercise</button>' +
+        (dayLogged ? '<p class="hint" style="margin:0">You\'ve completed this workout, so changes here don\'t alter what you logged.</p>' : "") +
+        '<button class="text-btn" style="align-self:flex-start" data-act="open-workout" data-pid="' + p.id + '" data-week="' + week + '" data-day="' + day + '">Open this workout ›</button>' +
         (edit.dirty ? '<div class="unsaved" role="status"><span>Unsaved changes</span><span style="display:flex;gap:6px"><button class="btn btn-small" style="background:transparent;color:inherit;border-color:rgba(255,255,255,.4)" data-act="discard-day">Discard</button><button class="btn btn-teal btn-small" data-act="save-day">Save</button></span></div>' : "") +
         "</main>";
-    }
+    },
+
+    workout(params) {
+      const ctx = workoutCtx(params);
+      if (!ctx) return SCREENS.programmes();
+      const { p, week, day, log, plan, locked, frozen } = ctx;
+      state.lastViewed = { pid: p.id, week: week, day: day };
+      save();
+      const t = L.totals(plan, log, kindFor);
+      const pct = t.setsTotal ? Math.round((t.setsDone / t.setsTotal) * 100) : 0;
+      const tabs = (label, count, current, act, isDone) => '<div class="wo-tabs"><span class="wo-tabs-label">' + label + "</span><div class=\"wo-tab-row\">" +
+        Array.from({ length: count }, (_, i) => {
+          const v = act === "wo-week" ? i + 1 : i;
+          const on = v === current;
+          return '<button class="wo-tab' + (isDone(v) ? " wo-tab--done" : "") + '" data-act="' + act + '" data-v="' + v + '" aria-pressed="' + on + '" aria-label="' + label + " " + (act === "wo-week" ? v : v + 1) + (isDone(v) ? ", done" : "") + '">' + (act === "wo-week" ? v : v + 1) + "</button>";
+        }).join("") + "</div></div>";
+      const weekDone = (w) => { let all = true; for (let d = 0; d < p.dayCount; d++) { const lg = L.getLog(state.logs, p.id, w, d); if (!(lg && lg.completedAt)) all = false; } return all; };
+      const dayDone = (d) => { const lg = L.getLog(state.logs, p.id, week, d); return Boolean(lg && lg.completedAt); };
+
+      const cards = plan.items.map((it, idx) => workoutCard(ctx, it, idx)).join("");
+      const nx = locked ? nextUp(p) : null;
+      const nxPlan = nx && !nx.finished ? workoutPlan(p, nx.week, nx.day) : null;
+      const doneCard = locked
+        ? '<section class="done-card" role="status"><div><strong>' + ICON.check + " Completed</strong> " + esc(fmtDate(log.completedAt)) + (log.durationSec ? " · " + fmtMinutes(log.durationSec) : "") + "</div>" +
+          (nxPlan ? '<button class="btn btn-teal btn-small" data-act="open-workout" data-pid="' + p.id + '" data-week="' + nx.week + '" data-day="' + nx.day + '">Next: Week ' + nx.week + " · Day " + (nx.day + 1) + " ›</button>" : "") + "</section>"
+        : "";
+      const wUnit = weightUnit();
+      return '<main class="screen screen--workout">' + header(true) +
+        '<div class="wo-top">' +
+        '<p class="wo-prog">' + esc(p.name) + "</p>" +
+        '<div class="wo-title-row">' +
+        '<button class="icon-btn" data-act="wo-review" data-dir="-1" aria-label="Same day in Week ' + (week - 1) + '"' + (week <= 1 ? " disabled" : "") + ">" + ICON.left + "</button>" +
+        '<div class="wo-title-box"><p class="wo-kicker">Week ' + week + " · Day " + (day + 1) + '</p><h1 class="wo-title">' + esc(plan.title) + "</h1></div>" +
+        '<button class="icon-btn" data-act="wo-review" data-dir="1" aria-label="Same day in Week ' + (week + 1) + '"' + (week >= p.weekCount ? " disabled" : "") + ">" + ICON.right + "</button></div>" +
+        '<div class="wo-progress"><div class="wo-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + t.setsTotal + '" aria-valuenow="' + t.setsDone + '" aria-label="Sets done"><i style="width:' + pct + '%"></i></div><span>' + t.setsDone + " of " + plural(t.setsTotal, "set") + "</span></div>" +
+        (p.weekCount > 1 ? tabs("Week", p.weekCount, week, "wo-week", weekDone) : "") +
+        (p.dayCount > 1 ? tabs("Day", p.dayCount, day, "wo-day", dayDone) : "") +
+        "</div>" +
+        doneCard +
+        (plan.items.length ? '<p class="hint wo-legend">Grey numbers are a guide: tap a set to log it, or tick it to log the grey numbers. Weights in ' + wUnit + ".</p>" : '<section class="card"><p class="muted" style="margin:0">No exercises on this day yet.</p></section>') +
+        cards +
+        (locked ? "" :
+          '<button class="add-row" data-act="wo-add">+ Add an exercise to this day</button>' +
+          '<div class="btn-row">' + (frozen ? "" : '<button class="btn btn-outline btn-small" data-act="open-day" data-pid="' + p.id + '" data-week="' + week + '" data-day="' + day + '">Edit plan</button>') +
+          '<button class="btn btn-danger btn-pill btn-small" data-act="wo-reset"' + (L.hasAnything(log) ? "" : " disabled") + ">Reset Day</button></div>") +
+        '<div class="wo-footer">' +
+        '<div class="wo-totals"><span><b>' + t.setsDone + "/" + t.setsTotal + "</b>sets</span><span><b>" + t.reps + "</b>reps</span><span><b>" + fmtBig(units() === "imperial" ? kgToLb(t.volumeKg) : t.volumeKg) + "</b>" + wUnit + ' volume</span><span><b id="wo-timer">' + fmtClock(L.elapsedSec(log, Date.now())) + "</b>time</span></div>" +
+        (locked ? '<button class="btn btn-outline btn-block" data-act="wo-unlock">Edit Completed Workout</button>'
+                : '<button class="btn btn-teal btn-block" data-act="wo-complete"' + (plan.items.length ? "" : " disabled") + ">Complete Workout</button>") +
+        "</div></main>";
+    },
   };
 
   function settingsToggles(inSettings) {
@@ -510,7 +714,12 @@
     });
     return scored.sort((a, b) => b[0] - a[0] || a[1].name.length - b[1].name.length).map((x) => x[1]);
   }
-  function pickerSheet(mode, swapIndex) {
+  /*
+   opts: { mode: "add" | "swap", onPick(name), addedText(count) }
+   "add" stays open so several can be added; "swap" closes and onPick takes over.
+  */
+  function pickerSheet(opts) {
+    const mode = opts.mode;
     let cat = state.picker.lastCategory || "All";
     if (cat !== "All" && !CATEGORIES.includes(cat)) cat = "All";
     let q = "";
@@ -564,27 +773,16 @@
           return true;
         }
         if (act === "pick-more") { open.add(el.dataset.cat); refresh(); return true; }
-        if (act === "pick-info") { const n = el.dataset.name; infoSheet(n); sheet.onClose = () => pickerSheet(mode, swapIndex); return true; }
-        if (act === "custom-ex") { customExerciseSheet(mode, swapIndex, categoryFromQuery(q) ? "" : q); return true; }
+        if (act === "pick-info") { const n = el.dataset.name; infoSheet(n); sheet.onClose = () => pickerSheet(opts); return true; }
+        if (act === "custom-ex") { customExerciseSheet(opts, categoryFromQuery(q) ? "" : q); return true; }
         if (act === "pick") {
           const name = el.dataset.name;
-          if (mode === "swap") {
-            const it = edit.plan.items[swapIndex];
-            const meta = exMeta(name);
-            it.exercise = name;
-            it.equipment = meta.equipment || null;
-            if (isCardioType(meta.type) && !it.durationMin) it.durationMin = M.DEFAULT_CARDIO_MINUTES;
-            closeSheet();
-            markDirty();
-            toast("Swapped to " + name);
-            return true;
-          }
-          edit.plan.items.push(M.newItem(name, exMeta(name), state.picker.lastSets));
+          if (mode === "swap") { closeSheet(); opts.onPick(name); return true; }
+          opts.onPick(name);
           added++;
-          markDirty();
           el.querySelector(".ex-detail").textContent = "Added ✓ (tap to add again)";
           el.querySelector(".ex-detail").style.color = "var(--tm-teal)";
-          document.getElementById("pick-count").textContent = plural(added, "exercise") + " added to Day " + (edit.day + 1) + ".";
+          document.getElementById("pick-count").textContent = opts.addedText(added);
           return true;
         }
       }
@@ -593,7 +791,30 @@
     input.addEventListener("input", () => { q = input.value; refresh(); });
   }
 
-  function customExerciseSheet(mode, swapIndex, typed) {
+  /* The picker as the day editor uses it */
+  function editorPicker(mode, i) {
+    return {
+      mode: mode,
+      addedText: (n) => plural(n, "exercise") + " added to Day " + (edit.day + 1) + ".",
+      onPick(name) {
+        if (mode === "swap") {
+          const it = edit.plan.items[i];
+          const meta = exMeta(name);
+          it.exercise = name;
+          it.id = M.uid("it");             // a different exercise: sets logged for the old one don't carry over
+          it.equipment = meta.equipment || null;
+          if (isCardioType(meta.type) && !it.durationMin) it.durationMin = M.DEFAULT_CARDIO_MINUTES;
+          markDirty();
+          toast("Swapped to " + name);
+          return;
+        }
+        edit.plan.items.push(M.newItem(name, exMeta(name), state.picker.lastSets));
+        markDirty();
+      }
+    };
+  }
+
+  function customExerciseSheet(opts, typed) {
     const catPills = CATEGORIES.map((c, i) => '<button class="pill" data-act="cx-cat" data-cat="' + c + '" aria-pressed="' + (i === 0) + '">' + c + "</button>").join("");
     const eqPills = EQUIP.map((c) => '<button class="pill" data-act="cx-eq" data-eq="' + c + '" aria-pressed="false">' + EQUIP_SHORT[c] + "</button>").join("");
     let cat = CATEGORIES[0], eq = null;
@@ -615,11 +836,9 @@
           const type = cat === "Cardio" ? "cardio" : cat === "Yoga" ? "session" : cat === "Mobility" ? "mobility" : "strength";
           state.customExercises.push({ name: name, category: cat, equipment: eq, type: type, muscles: "", howTo: "Your own exercise.", custom: true });
           save();
-          if (mode === "swap") { const it = edit.plan.items[swapIndex]; it.exercise = name; it.equipment = eq; }
-          else edit.plan.items.push(M.newItem(name, exMeta(name), state.picker.lastSets));
           closeSheet();
-          markDirty();
-          toast(name + " added");
+          opts.onPick(name);
+          if (opts.mode !== "swap") toast(name + " added");
           return true;
         }
       }
@@ -657,7 +876,7 @@
           return true;
         }
         if (act === "it-info") { infoSheet(it.exercise); sheet.onClose = () => itemSheet(i); return true; }
-        if (act === "it-swap") { closeSheet(); pickerSheet("swap", i); return true; }
+        if (act === "it-swap") { closeSheet(); pickerSheet(editorPicker("swap", i)); return true; }
         if (act === "it-delete") { edit.plan.items.splice(i, 1); closeSheet(); markDirty(); toast(it.exercise + " removed"); return true; }
         if (act === "it-move" || act === "it-done") {
           const err = document.getElementById("it-err");
@@ -689,9 +908,11 @@
   }
 
   /* --- "Where should this change go?" --- */
-  function scopeSheet(onDone) {
-    const p = state.programmes[edit.pid];
-    const w = edit.week, d = edit.day;
+  /* ctx (optional): { p, week, day, prefer } for changes made from the workout screen */
+  function scopeSheet(onDone, ctx) {
+    const p = ctx ? ctx.p : state.programmes[edit.pid];
+    const w = ctx ? ctx.week : edit.week, d = ctx ? ctx.day : edit.day;
+    const preferWeek = Boolean(ctx && ctx.prefer === "week");
     if (p.weekCount === 1) { onDone("all"); return; }
     const others = M.changedWeeksForDay(p, d, w);
     const list = (ws) => ws.length === 1 ? "Week " + ws[0] : "Weeks " + ws.slice(0, -1).join(", ") + " and " + ws[ws.length - 1];
@@ -699,8 +920,8 @@
     let opts;
     if (w === 1) {
       const keeps = others.length ? list(others) + " keep their own changes to this day." : "Every week of this programme follows Week 1 for this day.";
-      opts = opt("base", "Week 1 and the weeks that follow it", keeps, true) +
-        opt("week", "Just Week 1", "The other weeks stay as they are.", false) +
+      opts = opt("base", "Week 1 and the weeks that follow it", keeps, !preferWeek) +
+        opt("week", "Just Week 1", "The other weeks stay as they are.", preferWeek) +
         (others.length ? opt("all", "Every week, including " + list(others), "Their own changes to Day " + (d + 1) + " are replaced.", false) : "");
     } else {
       const after = others.filter((x) => x > w);
@@ -710,7 +931,7 @@
     }
     openSheet("<h2>Where should this change go?</h2><p class=\"muted\">You changed Week " + w + " · Day " + (d + 1) + ".</p>" + opts +
       '<button class="btn btn-teal btn-block" data-act="scope-apply">Apply change</button>' +
-      '<button class="btn btn-outline btn-block" data-act="sheet-close">Keep editing</button>', {
+      '<button class="btn btn-outline btn-block" data-act="sheet-close">' + (ctx ? "Cancel" : "Keep editing") + "</button>", {
       onAct(act) {
         if (act === "scope-apply") {
           const v = ($overlay.querySelector('input[name="scope"]:checked') || {}).value || "week";
@@ -722,6 +943,310 @@
     });
   }
 
+  /* ================= Workout pop-ups ================= */
+  function rerenderKeep() {
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  }
+  function lockedToast() { toast("This workout is completed. Tap Edit Completed Workout to change it."); }
+  function itemOf(ctx, id) { return ctx.plan.items.find((x) => x.id === id) || null; }
+  function equipOf(ctx, it) { const il = ctx.log && ctx.log.items[it.id]; return (il && il.equipment) || it.equipment || null; }
+
+  function saveSet(ctx, it, i, value) {
+    const log = L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day);
+    L.setSet(log, it.id, i, value, Date.now());
+    const il = L.itemLog(log, it.id);
+    if (!il.equipment && it.equipment) il.equipment = it.equipment;   // record what was used
+    save();
+    rerenderKeep();
+  }
+
+  /* Weight and reps for one set, entered in a pop-up */
+  function setSheet(id, i) {
+    const ctx = currentWorkout();
+    if (!ctx) return;
+    if (ctx.locked) { lockedToast(); return; }
+    const it = itemOf(ctx, id);
+    if (!it) return;
+    const meta = exMeta(it.exercise);
+    const kind = L.kindOf(meta);
+    const il = ctx.log && ctx.log.items[id];
+    const cur = il && il.sets[i];
+    const has = L.isDone(cur, kind);
+    const equip = equipOf(ctx, it);
+    const last = L.lastTime(ctx.p, state.logs, ctx.week, ctx.day, it.exercise, kind, M.planFor);
+    const hint = setHint(ctx, it, i, kind, last);
+    let start = has ? cur : quickValue(it, kind, hint, equip);
+    if (!start) {                                   // not enough for a full guess: fill in what is known
+      start = hint ? Object.assign({}, hint.s) : {};
+      const target = M.cleanReps(it.reps) || M.DEFAULT_REPS;
+      if (kind === "strength" && /^\d+$/.test(target)) start.reps = Number(target);
+      if (kind === "cardio" && !start.min && it.durationMin) start.min = it.durationMin;
+    }
+    const imp = units() === "imperial";
+    const row = (fid, label, value, mode, ph) => '<div class="switch-row"><label for="' + fid + '">' + label + '</label><div class="num-step">' +
+      '<button class="icon-btn" data-act="ss-step" data-f="' + fid + '" data-dir="-1" aria-label="Less">' + ICON.minus + "</button>" +
+      '<input class="input" id="' + fid + '" inputmode="' + mode + '" autocomplete="off" value="' + esc(value == null ? "" : value) + '" placeholder="' + esc(ph || "") + '">' +
+      '<button class="icon-btn" data-act="ss-step" data-f="' + fid + '" data-dir="1" aria-label="More">' + ICON.plus + "</button></div></div>";
+    const bodyweight = equip === "BW";
+    let fields, sub;
+    if (kind === "strength") {
+      sub = "Set " + (i + 1) + " of " + it.sets + " · target " + (it.reps || M.DEFAULT_REPS) + (it.reps === "Max" ? "" : " reps");
+      fields = row("ss-w", "Weight (" + weightUnit() + (equip === "DB" ? " per hand" : "") + ")", start.kg == null ? "" : fmtW(start.kg), "decimal", bodyweight ? "BW" : "") +
+        row("ss-r", "Reps", start.reps || "", "numeric", it.reps && it.reps !== "Max" ? it.reps : "") +
+        (bodyweight ? '<p class="hint">Bodyweight: leave the weight empty, or enter any extra weight you added.</p>' : "");
+    } else if (kind === "cardio") {
+      sub = (it.sets > 1 ? "Round " + (i + 1) + " of " + it.sets : "Cardio") + (it.durationMin ? " · planned " + it.durationMin + " min" : "");
+      fields = row("ss-min", "Minutes", start.min || "", "decimal", "") +
+        row("ss-int", "Effort (1-10)", start.intensity || "", "numeric", "optional") +
+        (meta.type === "cardio" ? row("ss-inc", "Incline (%)", start.incline || "", "decimal", "optional") : "");
+    } else {
+      sub = "Set " + (i + 1) + " of " + it.sets + " · hold " + (it.reps || 30) + " sec";
+      fields = row("ss-sec", "Seconds", start.sec || "", "numeric", "");
+    }
+    openSheet("<h2>" + esc(it.exercise) + '</h2><p class="muted small">' + esc(sub) + "</p>" + fields +
+      '<span class="error-text" id="ss-err" hidden></span>' +
+      '<button class="btn btn-teal btn-block" data-act="ss-save">Save set</button>' +
+      '<div class="btn-row">' + (has ? '<button class="btn btn-danger btn-pill btn-small" data-act="ss-clear">Clear set</button>' : "") +
+      '<button class="btn btn-outline btn-small" data-act="sheet-close">Cancel</button></div>', {
+      onAct(act, el) {
+        if (act === "ss-step") {
+          const inp = document.getElementById(el.dataset.f);
+          const step = { "ss-w": imp ? 5 : 2.5, "ss-r": 1, "ss-min": 1, "ss-int": 1, "ss-inc": 0.5, "ss-sec": 5 }[el.dataset.f];
+          const max = { "ss-int": 10 }[el.dataset.f] || 9999;
+          let v = parseNum(inp.value);
+          if (!Number.isFinite(v)) v = 0;
+          v = Math.min(max, Math.max(0, v + Number(el.dataset.dir) * step));
+          inp.value = v ? fmtNum(v) : "";
+          return true;
+        }
+        if (act === "ss-clear") { closeSheet(); saveSet(ctx, it, i, null); toast("Set " + (i + 1) + " cleared"); return true; }
+        if (act === "ss-save") {
+          const err = document.getElementById("ss-err");
+          const fail = (m) => { err.textContent = m; err.hidden = false; return true; };
+          const num = (fid) => parseNum((document.getElementById(fid) || {}).value);
+          let value;
+          if (kind === "strength") {
+            const w = num("ss-w"), r = num("ss-r");
+            if (!(Number.isInteger(r) && r >= 1 && r <= 300)) return fail("Enter the reps you did, as a whole number.");
+            if (w !== null && !(w >= 0 && w <= (imp ? 2200 : 1000))) return fail("That weight doesn't look right. Use numbers only, like " + (imp ? "135" : "62.5") + ".");
+            value = { kg: w ? (imp ? lbToKg(w) : w) : null, reps: r };
+          } else if (kind === "cardio") {
+            const m = num("ss-min"), e = num("ss-int"), inc = num("ss-inc");
+            if (!(m > 0 && m <= 600)) return fail("Enter the minutes, from 1 to 600.");
+            if (e !== null && !(Number.isInteger(e) && e >= 1 && e <= 10)) return fail("Effort is a whole number from 1 to 10.");
+            if (inc !== null && !(inc >= 0 && inc <= 40)) return fail("Incline should be between 0 and 40%.");
+            value = { min: m, intensity: e, incline: inc };
+          } else {
+            const sec = num("ss-sec");
+            if (!(Number.isInteger(sec) && sec >= 1 && sec <= 3600)) return fail("Enter the seconds, as a whole number.");
+            value = { sec: sec };
+          }
+          closeSheet();
+          saveSet(ctx, it, i, value);
+          return true;
+        }
+      }
+    });
+  }
+
+  function equipSheet(id) {
+    const ctx = currentWorkout();
+    if (!ctx) return;
+    if (ctx.locked) { lockedToast(); return; }
+    const it = itemOf(ctx, id);
+    const cur = equipOf(ctx, it);
+    const pills = EQUIP.map((c) => '<button class="pill" data-act="eq-pick" data-eq="' + c + '" aria-pressed="' + (c === cur) + '">' + EQUIP_SHORT[c] + " · " + esc(TM_EQUIPMENT[c]) + "</button>").join("");
+    openSheet("<h2>Equipment for " + esc(it.exercise) + '</h2><p class="muted small">What you\'re using today. It\'s saved with your sets, so you can see it next time. Dumbbell weights are per hand.</p>' +
+      '<div class="pill-row">' + pills + "</div>" +
+      '<button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+      onAct(act, el) {
+        if (act !== "eq-pick") return;
+        const log = L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day);
+        L.itemLog(log, id).equipment = el.dataset.eq;
+        save();
+        closeSheet();
+        rerenderKeep();
+        return true;
+      }
+    });
+  }
+
+  function scopeMessage(scope, week) {
+    return { base: "Changed for Week 1 and the weeks that follow it", week: "Changed for Week " + week + " only", fromHere: "Changed for Week " + week + " onwards", all: "Changed for every week" }[scope];
+  }
+  /*
+   Change the exercises of the workout on screen. A completed (frozen) workout changes on its own.
+   Otherwise the change goes into the programme: just this week, or wherever the person picks.
+  */
+  function changeWorkoutDay(mutate, ask, quiet) {
+    const ctx = currentWorkout();
+    if (!ctx) return;
+    if (ctx.frozen) {
+      mutate(ctx.log.plan);
+      save(); rerenderKeep();
+      if (!quiet) toast("Changed for this workout only");
+      return;
+    }
+    const plan = M.planFor(ctx.p, ctx.week, ctx.day);
+    mutate(plan);
+    const apply = (scope) => {
+      M.applyDayEdit(ctx.p, ctx.week, ctx.day, plan, scope);
+      save(); rerenderKeep();
+      if (!quiet) toast(scopeMessage(scope, ctx.week));
+    };
+    if (ask) scopeSheet(apply, { p: ctx.p, week: ctx.week, day: ctx.day, prefer: "week" });
+    else apply("week");
+  }
+  function loggedCount(ctx, it) {
+    const il = ctx.log && ctx.log.items[it.id];
+    const kind = kindFor(it.exercise);
+    return il ? il.sets.filter((s) => L.isDone(s, kind)).length : 0;
+  }
+
+  /* Edit one exercise in the workout: swap, sets, order, remove */
+  function optionsSheet(id) {
+    const ctx = currentWorkout();
+    if (!ctx) return;
+    if (ctx.locked) { lockedToast(); return; }
+    const idx = ctx.plan.items.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const it = ctx.plan.items[idx];
+    const kind = kindFor(it.exercise);
+    const n = ctx.plan.items.length;
+    let sets = it.sets;
+    const logged = loggedCount(ctx, it);
+    openSheet("<h2>" + esc(it.exercise) + "</h2>" +
+      '<p class="muted small">' + (ctx.frozen ? "This workout was completed, so changes apply to it only." : "Swaps and set changes ask which weeks they apply to. Moving and removing change this day only.") + "</p>" +
+      '<button class="btn btn-outline btn-block" data-act="wo-swap">Swap exercise</button>' +
+      '<div class="switch-row"><span>' + (kind === "cardio" ? "Rounds" : "Sets") + '</span><div class="stepper"><button class="icon-btn" data-act="wo-sets" data-dir="-1" aria-label="Fewer">' + ICON.minus + '</button><output id="wo-sets">' + sets + '</output><button class="icon-btn" data-act="wo-sets" data-dir="1" aria-label="More">' + ICON.plus + "</button></div></div>" +
+      '<div class="btn-row"><button class="btn btn-outline btn-small" data-act="wo-move" data-dir="-1"' + (idx === 0 ? " disabled" : "") + ">" + ICON.up + " Move up</button>" +
+      '<button class="btn btn-outline btn-small" data-act="wo-move" data-dir="1"' + (idx === n - 1 ? " disabled" : "") + ">" + ICON.down + " Move down</button></div>" +
+      '<button class="btn btn-danger btn-pill btn-block" data-act="wo-remove">Remove from this day</button>' +
+      '<button class="btn btn-teal btn-block" data-act="wo-opt-done">Done</button>', {
+      onAct(act, el) {
+        const find = (plan) => plan.items.findIndex((x) => x.id === id);
+        if (act === "wo-sets") {
+          sets = M.clamp(sets + Number(el.dataset.dir), 1, M.MAX_SETS);
+          document.getElementById("wo-sets").textContent = sets;
+          return true;
+        }
+        if (act === "wo-opt-done") {
+          closeSheet();
+          if (sets !== it.sets) changeWorkoutDay((plan) => { const j = find(plan); if (j >= 0) plan.items[j].sets = sets; }, true);
+          return true;
+        }
+        if (act === "wo-move") {
+          closeSheet();
+          const dir = Number(el.dataset.dir);
+          changeWorkoutDay((plan) => { const j = find(plan), k = j + dir; if (j >= 0 && k >= 0 && k < plan.items.length) [plan.items[j], plan.items[k]] = [plan.items[k], plan.items[j]]; }, false, true);
+          optionsSheet(id);
+          return true;
+        }
+        if (act === "wo-remove") {
+          const doIt = () => { changeWorkoutDay((plan) => { const j = find(plan); if (j >= 0) plan.items.splice(j, 1); }, false, true); toast(it.exercise + " removed from this day"); };
+          if (logged) confirmSheet({ title: "Remove " + it.exercise + "?", body: "The " + plural(logged, "set") + " you logged for it today will be removed too.", yes: "Remove", danger: true, onYes: doIt });
+          else { closeSheet(); doIt(); }
+          return true;
+        }
+        if (act === "wo-swap") {
+          const pick = () => pickerSheet({
+            mode: "swap",
+            onPick(name) {
+              const meta = exMeta(name);
+              changeWorkoutDay((plan) => {
+                const j = find(plan);
+                if (j < 0) return;
+                const old = plan.items[j];
+                plan.items[j] = Object.assign({}, old, { id: M.uid("it"), exercise: name, equipment: meta.equipment || null,
+                  durationMin: isCardioType(meta.type) ? (old.durationMin || M.DEFAULT_CARDIO_MINUTES) : null });
+              }, true);
+            }
+          });
+          if (logged) confirmSheet({ title: "Swap " + it.exercise + "?", body: "The " + plural(logged, "set") + " you logged for it today will be cleared, because they belong to this exercise.", yes: "Swap exercise", onYes: pick });
+          else { closeSheet(); pick(); }
+          return true;
+        }
+      }
+    });
+  }
+
+  /* ================= Backup and restore ================= */
+  function localDate(ts) {
+    const d = new Date(ts), two = (x) => String(x).padStart(2, "0");
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+  }
+  function fmtDateLong(ts) { return new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+  /* Phones: the share sheet (Save to Files, Drive, email). Computers: a normal download. Resolves false if cancelled. */
+  async function saveFile(name, text) {
+    const blob = new Blob([text], { type: "application/json" });
+    const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (touch && navigator.canShare && typeof File === "function") {
+      try {
+        const file = new File([blob], name, { type: "application/json" });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: name });
+          return true;
+        }
+      } catch (e) {
+        if (e && e.name === "AbortError") return false;
+      }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    return true;
+  }
+  function backupNow() {
+    const now = Date.now();
+    const copy = M.clone(state);
+    copy.lastBackupAt = now;
+    const file = { app: "TrackMate", kind: "backup", version: 1, appVersion: VERSION + " " + BUILD, exportedAt: new Date(now).toISOString(), data: copy };
+    saveFile("TrackMate backup " + localDate(now) + ".json", JSON.stringify(file)).then((ok) => {
+      if (!ok) return;
+      state.lastBackupAt = now;
+      save();
+      if (route.name === "settings" || route.name === "home") rerenderKeep();
+      toast("Backup saved. Keep it somewhere off this phone if you can.");
+    });
+  }
+  function restoreFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data;
+      try { data = JSON.parse(reader.result); } catch (e) { toast("That file isn't a TrackMate backup."); return; }
+      if (!data || data.app !== "TrackMate") { toast("That file isn't a TrackMate backup."); return; }
+      if (data.kind === "programme") { toast("That's a single programme file. Import it from Programs instead."); return; }
+      const d = data.data;
+      if (data.kind !== "backup" || !d || typeof d !== "object") { toast("That file isn't a TrackMate backup."); return; }
+      if ((d.schema || 1) > 1) { toast("This backup is from a newer TrackMate. Update the app first."); return; }
+      const progs = d.programmes && typeof d.programmes === "object" ? d.programmes : {};
+      for (const id of Object.keys(progs)) {
+        const problem = M.validateProgramme(progs[id]);
+        if (problem) { toast("This backup looks damaged. " + problem); return; }
+      }
+      const when = Date.parse(data.exportedAt) || null;
+      confirmSheet({
+        title: "Restore this backup?",
+        body: (when ? "Made on " + fmtDateLong(when) + ": " : "") + plural(Object.keys(progs).length, "programme") + " and " + plural(L.completedCount(d.logs), "completed workout") +
+          ". Everything TrackMate 6 has saved on this phone is replaced with it. Your TrackMate 5 data isn't touched.",
+        yes: "Restore backup", danger: true,
+        onYes: () => {
+          state = fromSaved(M.clone(d));
+          if (when) state.lastBackupAt = when;
+          save(); applyTheme();
+          stack.length = 0; route = { name: "home", params: {} }; render(); window.scrollTo(0, 0);
+          toast("Backup restored");
+        }
+      });
+    };
+    reader.readAsText(file);
+  }
+
   /* ================= Menu ================= */
   function openMenu() {
     const item = (act, label, extra, soon) => '<button class="menu-item" data-act="' + act + '"' + (extra || "") + (soon ? ' aria-disabled="true"' : "") + "><span>" + label + "</span>" + (soon ? "<small>" + soon + "</small>" : "") + "</button>";
@@ -729,7 +1254,7 @@
     el.id = "menu";
     el.innerHTML = '<div class="menu-backdrop" data-act="menu-close"></div><nav class="menu-panel" aria-label="Menu">' +
       item("menu-go", "Home", ' data-to="home"') +
-      item("menu-soon", "Back to Workout", ' data-msg="Workout logging arrives in the next draft."', "Next draft") +
+      item("back-to-workout", "Back to Workout") +
       item("menu-go", "Programs", ' data-to="programmes"') +
       item("menu-soon", "1RM Test", ' data-msg="The 1RM test returns in version 6.2.0."', "6.2.0") +
       item("menu-soon", "Past Workouts", ' data-msg="Past Workouts and the progress chart arrive in the next draft."', "Next draft") +
@@ -805,14 +1330,8 @@
 
   function exportProgramme(p) {
     const data = { app: "TrackMate", kind: "programme", version: 1, exportedAt: new Date().toISOString(), programme: p, customExercises: customExercises() };
-    const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = p.name.replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, " ") + ".trackmate.json";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toast("Programme saved as a file. Keep it somewhere safe or send it to a friend.");
+    const name = (p.name.replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, " ") || "Programme") + ".trackmate.json";
+    saveFile(name, JSON.stringify(data, null, 1)).then((ok) => { if (ok) toast("Programme saved as a file. Keep it somewhere safe or send it to a friend."); });
   }
   function importProgrammeFile(file) {
     const reader = new FileReader();
@@ -855,9 +1374,76 @@
     continue: () => {
       const p = activeProgramme();
       if (!p) { go("programmes"); toast("Pick or build a programme first."); return; }
+      const lv = state.lastViewed;
+      if (state.settings.continueMode === "resume" && lv && lv.pid === p.id && lv.week <= p.weekCount && lv.day < p.dayCount) { go("workout", lv); return; }
       const n = nextUp(p);
-      go("day", { pid: p.id, week: n.week, day: n.day });
+      go("workout", { pid: p.id, week: n.week, day: n.day });
     },
+    "back-to-workout": () => {
+      closeMenu();
+      const lv = state.lastViewed;
+      const p = lv && state.programmes[lv.pid];
+      if (p && lv.week <= p.weekCount && lv.day < p.dayCount) go("workout", lv);
+      else ACTIONS.continue();
+    },
+    "open-workout": (el) => go("workout", { pid: pidOf(el), week: Number(el.dataset.week), day: Number(el.dataset.day) }),
+    "wo-week": (el) => { route.params = Object.assign({}, route.params, { week: Number(el.dataset.v) }); render(); window.scrollTo(0, 0); },
+    "wo-day": (el) => { route.params = Object.assign({}, route.params, { day: Number(el.dataset.v) }); render(); window.scrollTo(0, 0); },
+    "wo-review": (el) => { route.params = Object.assign({}, route.params, { week: route.params.week + Number(el.dataset.dir) }); render(); window.scrollTo(0, 0); },
+    "wo-info": (el) => { const ctx = currentWorkout(); const it = ctx && itemOf(ctx, el.dataset.id); if (it) infoSheet(it.exercise); },
+    "wo-equip": (el) => equipSheet(el.dataset.id),
+    "wo-options": (el) => optionsSheet(el.dataset.id),
+    set: (el) => setSheet(el.dataset.id, Number(el.dataset.i)),
+    "set-tick": (el) => {
+      const ctx = currentWorkout();
+      if (!ctx) return;
+      if (ctx.locked) { lockedToast(); return; }
+      const it = itemOf(ctx, el.dataset.id), i = Number(el.dataset.i);
+      if (!it) return;
+      const kind = kindFor(it.exercise);
+      const il = ctx.log && ctx.log.items[it.id];
+      if (L.isDone(il && il.sets[i], kind)) { setSheet(it.id, i); return; }      // already logged: change or clear it in the pop-up
+      const last = L.lastTime(ctx.p, state.logs, ctx.week, ctx.day, it.exercise, kind, M.planFor);
+      const v = quickValue(it, kind, setHint(ctx, it, i, kind, last), equipOf(ctx, it));
+      if (v) saveSet(ctx, it, i, v); else setSheet(it.id, i);
+    },
+    "wo-add": () => pickerSheet({
+      mode: "add",
+      addedText: (n) => plural(n, "exercise") + " added to this day only.",
+      onPick(name) { changeWorkoutDay((plan) => plan.items.push(M.newItem(name, exMeta(name), state.picker.lastSets)), false, true); }
+    }),
+    "wo-complete": () => {
+      const ctx = currentWorkout();
+      if (!ctx) return;
+      const t = L.totals(ctx.plan, ctx.log, kindFor);
+      const doIt = () => {
+        const log = L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day);
+        L.complete(log, ctx.plan, Date.now());
+        save(); render(); window.scrollTo(0, 0);
+        toast("Workout complete. Well done!");
+      };
+      if (t.setsDone === 0) confirmSheet({ title: "Nothing logged yet", body: "Complete this workout without any sets? It will count as done.", yes: "Complete anyway", onYes: doIt });
+      else if (t.setsDone < t.setsTotal) confirmSheet({ title: "Complete the workout?", body: "You've logged " + t.setsDone + " of " + plural(t.setsTotal, "set") + ". The sets you didn't log stay empty.", yes: "Complete Workout", onYes: doIt });
+      else doIt();
+    },
+    "wo-unlock": () => {
+      const ctx = currentWorkout();
+      if (!ctx || !ctx.log) return;
+      L.unlock(ctx.log);
+      save(); rerenderKeep();
+      toast("Unlocked. Tap Complete Workout when you've finished your changes.");
+    },
+    "wo-reset": () => {
+      const ctx = currentWorkout();
+      if (!ctx) return;
+      confirmSheet({
+        title: "Reset Week " + ctx.week + " · Day " + (ctx.day + 1) + "?", body: "This clears everything you logged for this day. It can't be undone.", yes: "Reset Day", danger: true,
+        onYes: () => { delete state.logs[ctx.p.id][L.key(ctx.week, ctx.day)]; save(); rerenderKeep(); toast("Day reset"); }
+      });
+    },
+    backup: () => backupNow(),
+    restore: () => document.getElementById("restore-file").click(),
+    "hide-ios-tip": () => { state.settings.hideIosTip = true; save(); rerenderKeep(); },
     "edit-active": () => { const p = activeProgramme(); if (p) go("programme", { pid: p.id }); },
 
     seg: (el) => {
@@ -924,7 +1510,7 @@
     },
     "reset-all": () => confirmSheet({
       title: "Reset all TrackMate 6 data?",
-      body: "This deletes your profile, programmes and settings from this phone. It can't be undone. Your TrackMate 5 data isn't touched.",
+      body: "This deletes your profile, programmes, logged workouts and settings from this phone. It can't be undone, so back up first if you might want them. Your TrackMate 5 data isn't touched.",
       yes: "Delete everything", danger: true,
       onYes: () => { state = defaults(); save(); applyTheme(); stack.length = 0; route = { name: "home", params: {} }; render(); toast("All TrackMate 6 data deleted"); }
     }),
@@ -957,10 +1543,12 @@
       const p = state.programmes[pidOf(el)];
       confirmSheet({
         title: "Delete " + p.name + "?",
-        body: "The programme is removed from this phone. Save it as a file first if you might want it back.",
+        body: "The programme" + (L.completedCount({ x: state.logs[p.id] }) ? " and the workouts you logged with it are" : " is") + " removed from this phone. Save a backup first if you might want it back.",
         yes: "Delete programme", danger: true,
         onYes: () => {
           delete state.programmes[p.id];
+          delete state.logs[p.id];
+          if (state.lastViewed && state.lastViewed.pid === p.id) state.lastViewed = null;
           if (state.activeId === p.id) state.activeId = null;
           save(); stack.length = 0; route = { name: "programmes", params: {} }; stack.push({ name: "home", params: {} }); render();
           toast(p.name + " deleted");
@@ -1000,7 +1588,7 @@
       leaveGuard(() => { route = { name: "day", params: { pid: p.id, week: w, day: d } }; render(); window.scrollTo(0, 0); });
     },
     item: (el) => itemSheet(Number(el.dataset.i)),
-    picker: () => pickerSheet("add"),
+    picker: () => pickerSheet(editorPicker("add")),
     "discard-day": () => { edit = null; render(); toast("Changes discarded"); },
     "reset-day": () => {
       const p = state.programmes[edit.pid];
@@ -1056,6 +1644,7 @@
     const el = ev.target;
     if (el.dataset && el.dataset.act === "toggle") ACTIONS.toggle(el);
     if (el.id === "import-file" && el.files && el.files[0]) { importProgrammeFile(el.files[0]); el.value = ""; }
+    if (el.id === "restore-file" && el.files && el.files[0]) { restoreFile(el.files[0]); el.value = ""; }
   });
   document.addEventListener("input", (ev) => { if (ev.target.closest && ev.target.closest("#profile-form")) updateBmi(); });
   document.addEventListener("keydown", (ev) => {
@@ -1075,6 +1664,14 @@
     requestAnimationFrame(() => splash.classList.add("tm-splash--run"));
     setTimeout(() => splash.remove(), 600);
   }
+  /* The workout clock in the footer */
+  setInterval(() => {
+    const el = document.getElementById("wo-timer");
+    if (!el || route.name !== "workout") return;
+    const lg = L.getLog(state.logs, route.params.pid, route.params.week, route.params.day);
+    if (lg && lg.startedAt && !lg.completedAt) el.textContent = fmtClock(L.elapsedSec(lg, Date.now()));
+  }, 1000);
+
   /* Updates: always check GitHub for a newer version, and offer it with a bar instead of
      leaving people on an old saved copy. Nothing reloads by itself mid-workout. */
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {

@@ -323,3 +323,82 @@ button { cursor: pointer; }
   background: var(--tm-text); color: var(--tm-bg); border-radius: 14px; padding: 8px 8px 8px 14px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
 }
 .update-bar .btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+
+/* ---------- Banners ---------- */
+.banner-btn { flex: none; background: none; border: 0; color: inherit; font-weight: 700; font-size: 14px; padding: 10px 6px; min-height: 44px; }
+.banner--teal { background: var(--tm-teal-soft); border-color: rgba(31, 154, 160, 0.35); color: var(--tm-text); }
+.banner--teal .banner-btn { color: var(--tm-teal); }
+
+/* ---------- Workout screen ---------- */
+.screen--workout { gap: 12px; }
+.wo-top { display: flex; flex-direction: column; gap: 10px; }
+.wo-prog { margin: 0; text-align: center; font-size: 13px; color: var(--tm-muted); }
+.wo-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wo-title-row .icon-btn { width: 44px; height: 44px; flex: none; }
+.wo-title-box { text-align: center; min-width: 0; }
+.wo-kicker { margin: 0; font-size: 12px; font-weight: 600; color: var(--tm-muted); }
+.wo-title { margin: 1px 0 0; font-size: 21px; font-weight: 800; letter-spacing: -0.3px; overflow-wrap: anywhere; }
+.wo-progress { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; color: var(--tm-muted); }
+.wo-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--tm-segment); overflow: hidden; }
+.wo-bar i { display: block; height: 100%; background: var(--tm-teal-strong); border-radius: 3px; transition: width .2s; }
+.wo-tabs { display: flex; align-items: center; gap: 8px; }
+.wo-tabs-label { width: 36px; flex: none; font-size: 12px; font-weight: 700; color: var(--tm-muted); }
+.wo-tab-row { display: flex; gap: 6px; overflow-x: auto; flex: 1; padding: 2px; }
+.wo-tab {
+  flex: none; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--tm-border); background: var(--tm-card);
+  font-size: 14px; font-weight: 600; color: var(--tm-text); position: relative;
+}
+.wo-tab--done { background: var(--tm-teal-soft); border-color: rgba(31, 154, 160, 0.35); color: var(--tm-teal); }
+.wo-tab--done::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--tm-teal); }
+.wo-tab[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: #fff; }
+.wo-tab[aria-pressed="true"]::after { background: #fff; }
+.wo-legend { margin: 0; }
+.done-card {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--tm-teal-soft); border: 1px solid rgba(31, 154, 160, 0.35); border-radius: 14px; padding: 10px 12px; font-size: 14px;
+}
+.done-card strong { color: var(--tm-teal); display: inline-flex; align-items: center; gap: 4px; }
+
+.wo-card { gap: 10px; padding: 14px; border: 1.5px solid transparent; }
+.wo-card--done { border-color: rgba(31, 154, 160, 0.35); }
+.wo-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.wo-ex { margin: 8px 0 0; font-size: 17px; font-weight: 700; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
+.wo-tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.wo-tools .icon-btn { width: 40px; height: 40px; }
+.equip-btn { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--tm-border); min-height: 40px; padding: 4px 6px 4px 9px; font-size: 12px; }
+.equip-btn svg { width: 14px; height: 14px; }
+.wo-last { background: var(--tm-teal-soft); color: var(--tm-teal); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.set-head, .set-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 8px; align-items: center; }
+.set-head-main, .set-main { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.set-row--one .set-head-main, .set-row--one .set-main { grid-template-columns: 30px minmax(0, 1fr); }
+.set-head { font-size: 11px; font-weight: 700; color: var(--tm-muted); letter-spacing: .04em; }
+.set-head-main span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-main { background: none; border: 0; padding: 0; text-align: left; width: 100%; }
+.set-n { font-size: 14px; font-weight: 700; color: var(--tm-muted); padding-left: 4px; }
+.set-v {
+  height: 44px; border-radius: 10px; border: 1.5px solid var(--tm-border); background: var(--tm-card);
+  display: flex; align-items: center; padding: 0 12px; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden;
+}
+.set-v--grey { color: var(--tm-faint); font-weight: 500; }
+.set-row--done .set-v { background: var(--tm-teal-soft); border-color: transparent; }
+.set-row--done .set-n { color: var(--tm-teal); }
+.set-tick {
+  width: 48px; height: 44px; border-radius: 10px; border: 1.5px solid var(--tm-border); background: var(--tm-card); color: var(--tm-faint);
+  display: flex; align-items: center; justify-content: center;
+}
+.set-tick svg { width: 20px; height: 20px; }
+.set-tick[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: #fff; }
+
+.wo-footer {
+  position: sticky; bottom: 0; z-index: 15; margin: 6px -20px -40px; padding: 10px 20px calc(12px + env(safe-area-inset-bottom));
+  background: var(--tm-card); border-top: 1px solid var(--tm-segment); box-shadow: 0 -8px 20px rgba(15, 23, 42, 0.06);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.wo-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: 11px; color: var(--tm-muted); }
+.wo-totals b { display: block; font-size: 16px; color: var(--tm-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Set pop-up: number with - and + */
+.num-step { display: flex; align-items: center; gap: 6px; }
+.num-step .icon-btn { width: 44px; height: 46px; flex: none; }
+.num-step input { width: 88px; text-align: center; font-size: 18px; font-weight: 600; padding: 10px 6px; }
