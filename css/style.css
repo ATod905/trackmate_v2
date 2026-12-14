@@ -576,3 +576,10 @@ html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { backgrou
 .preview-list li span { display: block; }
 .preview-list li span.muted { font-size: 13px; }
 .phase-list { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- 6.4.0 draft 2 ---------- */
+.wo-jump svg { color: #1f9aa0; }
+.wo-jump-hint { display: block; margin: -2px 0 2px; font-size: 11.5px; font-weight: 600; color: #1f9aa0; }
+.wo-subtitle { margin: 0; font-size: 14px; font-weight: 600; color: var(--tm-muted); overflow-wrap: anywhere; }
+.preview-sub { margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--tm-muted); }
+.upnext-sub { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--tm-muted); }

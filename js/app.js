@@ -14,7 +14,7 @@
   "use strict";
 
   const VERSION = "6.4.0";
-  const BUILD = "draft 1";
+  const BUILD = "draft 2";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -100,6 +100,11 @@
   function weightUnit() { return units() === "imperial" ? "lb" : "kg"; }
   function firstName() { return (state.profile.name || "").trim().split(/\s+/)[0] || ""; }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many || one + "s"); }
+  /* "Upper A: Strength + V-Taper" shows as "Upper A" with "Strength + V-Taper" on a line underneath */
+  function titleParts(t) {
+    const m = String(t || "").match(/^([^:]{1,24}):\s+(.+)$/);
+    return m ? [m[1].trim(), m[2].trim()] : [String(t || ""), ""];
+  }
   function fmtWeeksDays(p) { return plural(p.weekCount, "week") + " · " + plural(p.dayCount, "day") + " a week"; }
   function since(ts) {
     const days = Math.floor((Date.now() - ts) / 86400000);
@@ -559,7 +564,8 @@
         const more = plan.items.length > 3 ? '<span class="muted small">+ ' + (plan.items.length - 3) + " more</span>" : "";
         upnext = '<section class="card" aria-label="Up next">' +
           '<div class="card-row"><span class="upnext-label">UP NEXT</span><span class="muted small">' + esc(p.name) + " · Week " + n.week + " of " + p.weekCount + "</span></div>" +
-          '<div><h2 class="upnext-title">Day ' + (n.day + 1) + " — " + esc(plan.title) + '</h2><p class="muted small" style="margin:4px 0 0">' +
+          '<div><h2 class="upnext-title">Day ' + (n.day + 1) + " — " + esc(titleParts(plan.title)[0]) + "</h2>" +
+          (titleParts(plan.title)[1] ? '<p class="upnext-sub">' + esc(titleParts(plan.title)[1]) + "</p>" : "") + '<p class="muted small" style="margin:4px 0 0">' +
           (plan.items.length ? plural(plan.items.length, "exercise") : "No exercises yet") + "</p></div>" +
           (rows ? '<div class="ex-preview">' + rows + more + "</div>" : "") +
           (n.finished ? '<p class="small" style="margin:0"><strong>Every workout in this programme is done.</strong> Well done!</p>' : "") +
@@ -689,25 +695,25 @@
           const cls = isDone ? "cell--done" : changed ? "cell--changed" : w === 1 ? "cell--base" : "";
           const label = plan.items.length ? plan.title : "Empty";
           const state_ = isDone ? "done" : changed ? "changed for this week" : w === 1 ? "Week 1 plan" : "same as Week 1";
-          grid += '<button class="cell ' + cls + (plan.items.length ? "" : " cell--empty") + '" data-act="open-day" data-pid="' + p.id + '" data-week="' + w + '" data-day="' + d + '" aria-label="Week ' + w + ", Day " + (d + 1) + ": " + esc(label) + ", " + state_ + '">' + esc(label) + "</button>";
+          grid += '<button class="cell ' + cls + (plan.items.length ? "" : " cell--empty") + '" data-act="open-day" data-pid="' + p.id + '" data-week="' + w + '" data-day="' + d + '" aria-label="Week ' + w + ", Day " + (d + 1) + ": " + esc(label) + ", " + state_ + '">' + esc(titleParts(label)[0]) + "</button>";
         }
       }
       return '<main class="screen">' + header(true) +
         '<div class="card-row"><h1 class="screen-title">' + esc(p.name) + "</h1>" + (active ? '<span class="badge">In use</span>' : "") + "</div>" +
         '<p class="screen-subtitle">' + fmtWeeksDays(p) + ". Tap any day to edit it.</p>" +
+        '<button class="btn btn-teal btn-block" data-act="start-prog" data-pid="' + p.id + '">' + (Object.values(state.logs[p.id] || {}).some((lg) => lg.completedAt || lg.dnc || L.hasAnything(lg)) ? "Continue programme" : "Start programme") + "</button>" +
         '<section class="card"><div class="grid-wrap"><div class="week-grid" style="grid-template-columns:' + cols + '">' + grid + "</div></div></section>" +
         '<div class="legend"><span><i style="background:var(--tm-card);border:1.5px solid var(--tm-border)"></i>Week 1 plan</span>' +
         '<span><i style="background:var(--tm-segment)"></i>Same as Week 1</span>' +
         '<span><i style="background:var(--tm-amber-soft);border:1.5px solid var(--tm-amber-line)"></i>Changed for that week</span></div>' +
-        (active ? "" : '<button class="btn btn-teal btn-block" data-act="use-prog" data-pid="' + p.id + '">Use this programme</button>') +
         '<section class="card">' +
         '<div class="switch-row"><span>Weeks</span><div class="stepper"><button class="icon-btn" data-act="weeks" data-pid="' + p.id + '" data-dir="-1" aria-label="One week fewer"' + (p.weekCount <= 1 ? " disabled" : "") + ">" + ICON.minus + "</button><output>" + p.weekCount + '</output><button class="icon-btn" data-act="weeks" data-pid="' + p.id + '" data-dir="1" aria-label="One more week"' + (p.weekCount >= M.MAX_WEEKS ? " disabled" : "") + ">" + ICON.plus + "</button></div></div>" +
         '<div class="switch-row"><span>Days a week</span><div class="stepper"><button class="icon-btn" data-act="days" data-pid="' + p.id + '" data-dir="-1" aria-label="One day fewer"' + (p.dayCount <= 1 ? " disabled" : "") + ">" + ICON.minus + "</button><output>" + p.dayCount + '</output><button class="icon-btn" data-act="days" data-pid="' + p.id + '" data-dir="1" aria-label="One more day"' + (p.dayCount >= M.MAX_DAYS ? " disabled" : "") + ">" + ICON.plus + "</button></div></div>" +
         '<p class="hint" style="margin:0">Up to ' + M.MAX_WEEKS + " weeks and " + M.MAX_DAYS + " days. New weeks follow Week 1.</p></section>" +
         '<div class="btn-row"><button class="btn btn-outline btn-small" data-act="copy-week" data-pid="' + p.id + '"' + (p.weekCount < 2 ? " disabled" : "") + ">Copy a week…</button>" +
         '<button class="btn btn-outline btn-small" data-act="rename-prog" data-pid="' + p.id + '">Rename</button></div>' +
-        '<button class="btn btn-outline btn-block" data-act="export-prog" data-pid="' + p.id + '">' + ICON.download + " Save programme as a file</button>" +
-        '<button class="btn btn-danger btn-pill btn-block" data-act="delete-prog" data-pid="' + p.id + '">Delete programme</button></main>';
+        '<button class="btn btn-outline btn-block" data-act="export-prog" data-pid="' + p.id + '">' + ICON.download + " Save or send programme</button>" +
+        '<button class="btn btn-danger btn-block" data-act="delete-prog" data-pid="' + p.id + '">Delete programme</button></main>';
     },
 
     day(params) {
@@ -741,7 +747,7 @@
         '<div class="day-switch"><button class="icon-btn" data-act="day-step" data-dir="-1" aria-label="Previous day"' + (first ? " disabled" : "") + ">" + ICON.left + "</button>" +
         "<strong>Week " + week + " · Day " + (day + 1) + "</strong>" +
         '<button class="icon-btn" data-act="day-step" data-dir="1" aria-label="Next day"' + (last ? " disabled" : "") + ">" + ICON.right + "</button></div>" +
-        '<label class="field"><span class="field-label">Day name</span><input id="day-title" class="input" maxlength="30" value="' + esc(plan.title) + '" placeholder="For example Push, Legs or Upper"></label>' +
+        '<label class="field"><span class="field-label">Day name</span><input id="day-title" class="input" maxlength="40" value="' + esc(plan.title) + '" placeholder="For example Push, Legs or Upper A: Strength"></label>' +
         (status ? '<p class="hint" style="margin:-4px 0 0">' + esc(status) + (changed && week > 1 ? ' <button class="text-btn" data-act="reset-day" style="padding:0 4px">Go back to the Week 1 plan</button>' : "") + "</p>" : "") +
         '<p class="section-label">' + esc(p.name) + "</p>" +
         (rows || '<p class="muted small" style="margin:0">No exercises yet.</p>') +
@@ -855,7 +861,9 @@
       const plan = (d) => b.overrides[week + "-" + d] || b.days[d];
       const days = b.days.map((_, d) => {
         const pl = plan(d);
-        return '<section class="card preview-day"><h2 class="preview-title">Day ' + (d + 1) + (pl.title ? " · " + esc(pl.title) : "") + "</h2>" +
+        const tp = titleParts(pl.title);
+        return '<section class="card preview-day"><h2 class="preview-title">Day ' + (d + 1) + (tp[0] ? " · " + esc(tp[0]) : "") + "</h2>" +
+          (tp[1] ? '<p class="preview-sub">' + esc(tp[1]) + "</p>" : "") +
           (pl.items.length ? '<ol class="preview-list">' + pl.items.map((it) => "<li><span>" + esc(it.exercise) + '</span><span class="muted">' + esc(itemSummary(it)) + "</span></li>").join("") + "</ol>"
             : '<p class="muted small" style="margin:0">Optional: add any activity you like, or rest.</p>') + "</section>";
       }).join("");
@@ -900,7 +908,10 @@
         '<p class="wo-prog">' + esc(p.name) + "</p>" +
         '<div class="wo-title-row">' +
         '<div class="wo-nav"><span aria-hidden="true">PREV</span><button class="icon-btn" data-act="wo-review" data-dir="-1" aria-label="Previous week: same day in Week ' + (week - 1) + '"' + (week <= 1 ? " disabled" : "") + ">" + ICON.left + "</button></div>" +
-        '<div class="wo-title-box"><button class="wo-jump" data-act="wo-jump" aria-expanded="' + jumpOpen + '" aria-label="Week ' + week + ", Day " + (day + 1) + '. Choose another week or day"><span class="wo-kicker">Week ' + week + " · Day " + (day + 1) + "</span>" + ICON.down + '</button><h1 class="wo-title">' + esc(plan.title) + "</h1></div>" +
+        '<div class="wo-title-box"><button class="wo-jump" data-act="wo-jump" aria-expanded="' + jumpOpen + '" aria-label="Week ' + week + ", Day " + (day + 1) + '. Choose another week or day"><span class="wo-kicker">Week ' + week + " · Day " + (day + 1) + "</span>" + ICON.down + "</button>" +
+          (state.jumpSeen ? "" : '<span class="wo-jump-hint">Tap to change week or day</span>') +
+          '<h1 class="wo-title">' + esc(titleParts(plan.title)[0]) + "</h1>" +
+          (titleParts(plan.title)[1] ? '<p class="wo-subtitle">' + esc(titleParts(plan.title)[1]) + "</p>" : "") + "</div>" +
         '<div class="wo-nav"><span aria-hidden="true">NEXT</span><button class="icon-btn" data-act="wo-review" data-dir="1" aria-label="Next week: same day in Week ' + (week + 1) + '"' + (week >= p.weekCount ? " disabled" : "") + ">" + ICON.right + "</button></div></div>" +
         '<div class="wo-progress"><div class="wo-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + t.setsTotal + '" aria-valuenow="' + t.setsDone + '" aria-label="Sets done"><i style="width:' + pct + '%"></i></div><span>' + t.setsDone + " of " + plural(t.setsTotal, "set") + "</span></div>" +
         (jumpOpen ? '<div class="wo-jump-panel">' +
@@ -1967,7 +1978,11 @@
       else ACTIONS.continue();
     },
     "open-workout": (el) => go("workout", { pid: pidOf(el), week: Number(el.dataset.week), day: Number(el.dataset.day) }),
-    "wo-jump": () => { jumpOpen = !jumpOpen; rerenderKeep(); },
+    "wo-jump": () => {
+      jumpOpen = !jumpOpen;
+      if (!state.jumpSeen) { state.jumpSeen = true; save(); }   // the hint has done its job once it's been used
+      rerenderKeep();
+    },
     "wo-week": (el) => { route.params = Object.assign({}, route.params, { week: Number(el.dataset.v) }); render(); window.scrollTo(0, 0); },
     "wo-day": (el) => { route.params = Object.assign({}, route.params, { day: Number(el.dataset.v) }); jumpOpen = false; render(); window.scrollTo(0, 0); },
     "wo-review": (el) => { route.params = Object.assign({}, route.params, { week: route.params.week + Number(el.dataset.dir) }); render(); window.scrollTo(0, 0); },
@@ -2253,6 +2268,13 @@
       if (!offerOneRM(state.programmes[pid].name + " is now in use", true)) toast(state.programmes[pid].name + " is now in use");
     },
     "open-prog": (el) => go("programme", { pid: pidOf(el) }),
+    "start-prog": (el) => {
+      const p = state.programmes[pidOf(el)];
+      if (!p) return;
+      if (state.activeId !== p.id) useProgramme(p.id);
+      const n = nextUp(p);
+      go("workout", { pid: p.id, week: n.week, day: n.day });
+    },
     "move-prog": (el) => {
       programmeList();
       const i = state.order.indexOf(pidOf(el)), j = i + Number(el.dataset.dir);
