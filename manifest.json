@@ -1,0 +1,13 @@
+{
+  "name": "TrackMate",
+  "short_name": "TrackMate",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1f9aa0",
+  "theme_color": "#1f9aa0",
+  "icons": [
+    { "src": "assets/TrackMate_logo_icon.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/TrackMate_logo_icon.png", "sizes": "192x192", "type": "image/png" }
+  ]
+}
