@@ -14,7 +14,7 @@
   "use strict";
 
   const VERSION = "6.0.0";
-  const BUILD = "draft 1.1";
+  const BUILD = "draft 1.2";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const $app = document.getElementById("app");
@@ -527,7 +527,7 @@
       const shown = showAll ? list : popular;
       return '<h3 class="pick-head-cat">' + (viewAll ? esc(c) : showAll ? "All " + esc(c) + " exercises" : "Popular " + esc(c)) + ' <span class="muted">' + list.length + "</span></h3>" +
         shown.map(row).join("") +
-        (showAll ? "" : '<button class="text-btn pick-more" data-act="pick-more" data-cat="' + c + '">Show all ' + list.length + " " + esc(c) + " exercises</button>");
+        (showAll ? "" : '<button class="pick-more" data-act="pick-more" data-cat="' + c + '">Show all ' + list.length + " " + esc(c) + " exercises " + ICON.down + "</button>");
     };
     const listHtml = () => {
       const typedCat = categoryFromQuery(q);
@@ -1022,6 +1022,8 @@
         toast(msg);
       });
     },
+    "update-now": () => leaveGuard(() => location.reload()),
+    "update-later": (el) => el.closest(".update-bar").remove(),
     "sheet-close": () => closeSheet()
   };
 
@@ -1073,8 +1075,25 @@
     requestAnimationFrame(() => splash.classList.add("tm-splash--run"));
     setTimeout(() => splash.remove(), 600);
   }
+  /* Updates: always check GitHub for a newer version, and offer it with a bar instead of
+     leaving people on an old saved copy. Nothing reloads by itself mid-workout. */
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-    navigator.serviceWorker.register("service-worker.js").catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" }).then((reg) => {
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+      setInterval(check, 30 * 60 * 1000);
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || document.querySelector(".update-bar")) return;   // first install: nothing to update
+      const bar = document.createElement("div");
+      bar.className = "update-bar";
+      bar.setAttribute("role", "status");
+      bar.innerHTML = "<span>A new version of TrackMate is ready.</span>" +
+        '<span style="display:flex;gap:6px"><button class="btn" style="background:transparent;color:inherit;border-color:rgba(255,255,255,.4)" data-act="update-later">Later</button>' +
+        '<button class="btn btn-teal" data-act="update-now">Update</button></span>';
+      document.body.appendChild(bar);
+    });
   }
   // For tests in a browser: read-only peek at the saved data
   window.TrackMate = { version: VERSION, build: BUILD, data: () => M.clone(state) };

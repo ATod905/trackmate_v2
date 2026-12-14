@@ -6,16 +6,16 @@
  and everything falls back to the saved copy when there isn't.
  Change CACHE with every release.
 */
-const CACHE = "tm6-6.0.0-d1.1";
+const CACHE = "tm6-6.0.0-d1.2";
 const FILES = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./css/style.css?v=6.0.0-d1.1",
-  "./js/exercises.js?v=6.0.0-d1.1",
-  "./js/programmes.js?v=6.0.0-d1.1",
-  "./js/model.js?v=6.0.0-d1.1",
-  "./js/app.js?v=6.0.0-d1.1",
+  "./css/style.css?v=6.0.0-d1.2",
+  "./js/exercises.js?v=6.0.0-d1.2",
+  "./js/programmes.js?v=6.0.0-d1.2",
+  "./js/model.js?v=6.0.0-d1.2",
+  "./js/app.js?v=6.0.0-d1.2",
   "./assets/logo-trackmate.png",
   "./assets/TrackMate_logo_icon.png",
   "./assets/preview-icon.png"
@@ -38,7 +38,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-cache" })          // always ask GitHub, never a stale browser copy
         .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put("./index.html", copy)); return res; })
         .catch(() => caches.match("./index.html"))
     );
