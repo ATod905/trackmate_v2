@@ -143,7 +143,88 @@
     return t || null;
   }
 
-  const api = { key, kindOf, isDone, getLog, ensureLog, itemLog, setSet, hasAnything, totals, elapsedSec, finishDuration, complete, unlock, lastTime, completedCount, lastCompletedAt };
+  /* ---------- Past Workouts ---------- */
+  function each(p, logs, fn) {
+    const byDay = logs[p.id] || {};
+    Object.keys(byDay).forEach((k) => {
+      const [w, d] = k.split("-").map(Number);
+      const lg = byDay[k];
+      if (lg) fn(w, d, lg);
+    });
+  }
+
+  /* One run through a programme: when it started, how many workouts were completed, when the last one was. */
+  function seriesInfo(p, logs) {
+    const info = { completed: 0, started: null, last: null, active: false };
+    each(p, logs, (w, d, lg) => {
+      const first = lg.startedAt != null ? lg.startedAt : lg.completedAt;
+      if (first != null && (info.started == null || first < info.started)) info.started = first;
+      if (lg.completedAt) { info.completed++; if (lg.completedAt > info.last) info.last = lg.completedAt; }
+      if (lg.completedAt || hasAnything(lg)) info.active = true;
+      const touched = lg.completedAt || lg.lastAt;
+      if (touched && touched > (info.touched || 0)) info.touched = touched;
+    });
+    return info;
+  }
+
+  /* Every logged or completed workout in a programme, newest first. */
+  function workoutsOf(p, logs, planFor, kindFor) {
+    const out = [];
+    each(p, logs, (w, d, lg) => {
+      if (!lg.completedAt && !hasAnything(lg)) return;
+      const plan = lg.plan || planFor(p, w, d);
+      out.push({ week: w, day: d, title: plan.title, when: lg.completedAt || lg.lastAt || lg.startedAt, completed: Boolean(lg.completedAt),
+        durationSec: lg.durationSec, sets: totals(plan, lg, kindFor).setsDone });
+    });
+    return out.sort((a, b) => (b.when || 0) - (a.when || 0) || b.week - a.week || b.day - a.day);
+  }
+
+  /* Weight exercises logged in a programme, most sets first. */
+  function exercisesLogged(p, logs, planFor, kindFor) {
+    const count = {};
+    each(p, logs, (w, d, lg) => {
+      const plan = lg.plan || planFor(p, w, d);
+      (plan.items || []).forEach((it) => {
+        if (kindFor(it.exercise) !== "strength" || !lg.items[it.id]) return;
+        const n = lg.items[it.id].sets.slice(0, it.sets).filter((s) => isDone(s, "strength")).length;
+        if (n) count[it.exercise] = (count[it.exercise] || 0) + n;
+      });
+    });
+    return Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b)).map((name) => ({ name: name, sets: count[name] }));
+  }
+
+  /*
+   The progress chart: the best set of an exercise in each week of a programme.
+   Heaviest weight if any set had a weight, otherwise most reps (bodyweight).
+  */
+  function progress(p, logs, exercise, planFor) {
+    const sets = [];
+    each(p, logs, (w, d, lg) => {
+      const plan = lg.plan || planFor(p, w, d);
+      (plan.items || []).forEach((it) => {
+        if (it.exercise !== exercise || !lg.items[it.id]) return;
+        lg.items[it.id].sets.slice(0, it.sets).forEach((s) => {
+          if (isDone(s, "strength")) sets.push({ week: w, kg: s.kg, reps: s.reps, when: lg.completedAt || lg.lastAt });
+        });
+      });
+    });
+    const mode = sets.some((s) => s.kg > 0) ? "kg" : "reps";
+    const best = {};
+    sets.forEach((s) => {
+      if (mode === "kg" && !(s.kg > 0)) return;
+      const b = best[s.week];
+      const better = !b || (mode === "kg" ? s.kg > b.kg || (s.kg === b.kg && s.reps > b.reps) : s.reps > b.reps);
+      if (better) best[s.week] = s;
+    });
+    const points = Object.keys(best).map(Number).sort((a, b) => a - b).map((w) => best[w]);
+    return { mode: mode, points: points };
+  }
+
+  function deleteWorkout(logs, pid, week, day) {
+    if (logs[pid]) delete logs[pid][key(week, day)];
+  }
+
+  const api = { seriesInfo, workoutsOf, exercisesLogged, progress, deleteWorkout, key, kindOf, isDone, getLog, ensureLog, itemLog, setSet, hasAnything, totals, elapsedSec, finishDuration, complete, unlock, lastTime, completedCount, lastCompletedAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TMLog = api;
 })(typeof window !== "undefined" ? window : globalThis);

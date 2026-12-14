@@ -14,7 +14,7 @@
   "use strict";
 
   const VERSION = "6.0.0";
-  const BUILD = "draft 2a";
+  const BUILD = "draft 2b.1";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const L = window.TMLog;
@@ -42,7 +42,7 @@
     return {
       schema: 1,
       profile: { name: "", sex: "", heightCm: null, weightKg: null, age: null },
-      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next", hideIosTip: false },
+      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next", hideIosTip: false, restSec: 90 },
       programmes: {},
       order: [],
       activeId: null,
@@ -161,6 +161,7 @@
     check: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
     plus: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     minus: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+    trash: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
     edit: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     download: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>'
   };
@@ -443,7 +444,8 @@
         (state.lastBackupAt ? fmtDate(state.lastBackupAt) + " (" + since(state.lastBackupAt) + ")" : "never") + ".</strong></p>" +
         '<button class="btn btn-teal btn-block" data-act="backup">' + ICON.download + " Back up everything</button>" +
         '<button class="btn btn-outline btn-block" data-act="restore">Restore from a backup</button>' +
-        '<p class="hint" style="margin:0">A backup is one file with your profile, settings, programmes and every workout you\'ve logged. Save it to Files or Google Drive, or email it to yourself. Restoring replaces what\'s on this phone with the backup.</p></section>' +
+        '<p class="hint" style="margin:0">A backup is one file with your profile, settings, programmes and every workout you\'ve logged. ' + (isIOS() ? "Choose <strong>Save to Files</strong> (or iCloud Drive), or email it to yourself." : "It goes into your <strong>Downloads</strong> folder. Copy it to Google Drive or email it to yourself, so it\'s safe if you lose your phone.") +
+        " Restoring replaces what\'s on this phone with the backup.</p></section>" +
         '<button class="btn btn-danger btn-pill btn-block" data-act="reset-all">Reset All Data</button>' +
         '<input type="file" id="restore-file" hidden>' +
         '<p class="footer-note">TrackMate ' + VERSION + " · " + BUILD + "</p></main>";
@@ -560,6 +562,48 @@
         "</main>";
     },
 
+    history() {
+      const series = Object.values(state.programmes)
+        .map((p) => ({ p: p, info: L.seriesInfo(p, state.logs) }))
+        .filter((x) => x.info.active)
+        .sort((a, b) => (b.info.touched || 0) - (a.info.touched || 0));
+      if (!series.length) {
+        return '<main class="screen">' + header(true) + '<h1 class="screen-title">Past Workouts</h1>' +
+          '<section class="card"><p class="muted" style="margin:0">No workouts yet. Log a workout and it appears here, with your progress for each exercise.</p></section>' +
+          '<button class="btn btn-teal btn-block" data-act="continue">Continue to Workouts</button></main>';
+      }
+      if (!hist.pid || !series.some((x) => x.p.id === hist.pid)) { hist.pid = series[0].p.id; hist.ex = null; hist.sel = null; }
+      const p = state.programmes[hist.pid];
+      const rows = series.map(({ p: sp, info }) =>
+        '<button class="card hist-series" data-act="open-series" data-pid="' + sp.id + '"><span class="hist-text"><span class="hist-title">' + esc(sp.name) +
+        (sp.id === state.activeId ? ' <span class="badge">Active</span>' : "") + '</span><span class="hist-meta">' +
+        (info.started ? "Started " + esc(fmtDate(info.started)) + " · " : "") + plural(info.completed, "workout") + " completed" +
+        (info.last ? " · last " + esc(fmtDate(info.last)) : "") + "</span></span>" + ICON.right + "</button>").join("");
+      return '<main class="screen">' + header(true) + '<h1 class="screen-title">Past Workouts</h1>' +
+        '<p class="section-label">Progress</p>' + progressCard(p, series) +
+        '<p class="section-label">Your programmes</p>' + rows + "</main>";
+    },
+
+    series(params) {
+      const p = state.programmes[params.pid];
+      if (!p) return SCREENS.history();
+      const info = L.seriesInfo(p, state.logs);
+      const list = L.workoutsOf(p, state.logs, M.planFor, kindFor);
+      const rows = list.map((x) =>
+        '<div class="hist-row"><button class="card hist-series" data-act="open-workout" data-pid="' + p.id + '" data-week="' + x.week + '" data-day="' + x.day + '">' +
+        '<span class="hist-text"><span class="hist-title">Week ' + x.week + " · Day " + (x.day + 1) + " — " + esc(x.title) + "</span>" +
+        '<span class="hist-meta">' + (x.completed
+          ? esc(fmtDate(x.when)) + (x.durationSec ? " · " + fmtMinutes(x.durationSec) : "") + " · " + plural(x.sets, "set")
+          : '<span class="hist-open">In progress</span> · ' + plural(x.sets, "set") + " so far") + "</span></span>" + ICON.right + "</button>" +
+        '<button class="icon-btn hist-del" data-act="hist-del" data-week="' + x.week + '" data-day="' + x.day + '" aria-label="Delete Week ' + x.week + " Day " + (x.day + 1) + '">' + ICON.trash + "</button></div>").join("");
+      return '<main class="screen">' + header(true) + '<h1 class="screen-title">' + esc(p.name) + "</h1>" +
+        '<p class="screen-subtitle">' + (info.started ? "Started " + esc(fmtDateLong(info.started)) + " · " : "") + plural(info.completed, "workout") + " completed</p>" +
+        (rows || '<section class="card"><p class="muted" style="margin:0">No workouts logged in this programme.</p></section>') +
+        (rows ? '<button class="btn btn-danger btn-pill btn-block" data-act="hist-del-all">Delete all workouts in this programme</button>' +
+          '<p class="hint" style="margin:0">Deleting clears the sets you logged. The programme itself stays in Programs.</p>' : "") +
+        "</main>";
+    },
+
     workout(params) {
       const ctx = workoutCtx(params);
       if (!ctx) return SCREENS.programmes();
@@ -603,7 +647,7 @@
           '<button class="add-row" data-act="wo-add">+ Add an exercise to this day</button>' +
           '<div class="btn-row">' + (frozen ? "" : '<button class="btn btn-outline btn-small" data-act="open-day" data-pid="' + p.id + '" data-week="' + week + '" data-day="' + day + '">Edit plan</button>') +
           '<button class="btn btn-danger btn-pill btn-small" data-act="wo-reset"' + (L.hasAnything(log) ? "" : " disabled") + ">Reset Day</button></div>") +
-        '<div class="wo-footer">' +
+        '<div class="wo-footer"><div id="rest-slot">' + (locked ? "" : restHtml()) + "</div>" +
         '<div class="wo-totals"><span><b>' + t.setsDone + "/" + t.setsTotal + "</b>sets</span><span><b>" + t.reps + "</b>reps</span><span><b>" + fmtBig(units() === "imperial" ? kgToLb(t.volumeKg) : t.volumeKg) + "</b>" + wUnit + ' volume</span><span><b id="wo-timer">' + fmtClock(L.elapsedSec(log, Date.now())) + "</b>time</span></div>" +
         (locked ? '<button class="btn btn-outline btn-block" data-act="wo-unlock">Edit Completed Workout</button>'
                 : '<button class="btn btn-teal btn-block" data-act="wo-complete"' + (plan.items.length ? "" : " disabled") + ">Complete Workout</button>") +
@@ -617,6 +661,8 @@
     return '<div class="switch-row"><span>Suggested weights</span><label class="switch"><input type="checkbox" data-act="toggle" data-key="suggested"' + (s.suggested ? " checked" : "") + ' aria-label="Suggested weights"><span></span></label></div>' +
       '<div class="switch-row"><span>Dark / Twilight mode</span><label class="switch"><input type="checkbox" data-act="toggle" data-key="theme"' + (s.theme === "dark" ? " checked" : "") + ' aria-label="Dark or Twilight mode"><span></span></label></div>' +
       '<div class="field"><span class="field-label">Continue to Workouts opens</span><div class="segmented">' + seg("next", "Next unfinished") + seg("resume", "Last one viewed") + "</div></div>" +
+      '<div class="field"><span class="field-label">Rest timer after each set</span><div class="segmented seg-rest">' +
+      [[0, "Off"], [30, "30 s"], [60, "1 min"], [90, "90 s"], [120, "2 min"], [180, "3 min"]].map(([v, l]) => '<button type="button" data-act="setting" data-key="restSec" data-val="' + v + '" aria-pressed="' + (Number(s.restSec) === v) + '">' + l + "</button>").join("") + "</div></div>" +
       (inSettings ? '<p class="hint" style="margin:0">Suggested weights return with the 1RM test in version 6.2.0. Your choice is saved now.</p>' : "");
   }
 
@@ -958,8 +1004,23 @@
     L.setSet(log, it.id, i, value, Date.now());
     const il = L.itemLog(log, it.id);
     if (!il.equipment && it.equipment) il.equipment = it.equipment;   // record what was used
+    const restSec = Number(state.settings.restSec) || 0;
+    if (value && restSec && kindFor(it.exercise) === "strength") {
+      const t = L.totals(ctx.plan, log, kindFor);
+      state.rest = t.setsDone < t.setsTotal ? { until: Date.now() + restSec * 1000 } : null;   // no rest after the last set
+    }
     save();
     rerenderKeep();
+  }
+  /* The rest timer bar in the workout footer */
+  function restHtml() {
+    if (!state.rest) return "";
+    const left = Math.ceil((state.rest.until - Date.now()) / 1000);
+    if (left > 0) {
+      return '<div class="rest-bar" role="timer" aria-label="Rest timer"><span><strong id="rest-left">' + fmtClock(left) + "</strong> rest left</span>" +
+        '<span class="rest-btns"><button data-act="rest-add">+30s</button><button data-act="rest-skip">Skip</button></span></div>';
+    }
+    return '<div class="rest-bar rest-bar--done" role="status"><span><strong>Rest over.</strong> Next set when you\'re ready.</span><span class="rest-btns"><button data-act="rest-skip">OK</button></span></div>';
   }
 
   /* Weight and reps for one set, entered in a pop-up */
@@ -1181,8 +1242,9 @@
   /* Phones: the share sheet (Save to Files, Drive, email). Computers: a normal download. Resolves false if cancelled. */
   async function saveFile(name, text) {
     const blob = new Blob([text], { type: "application/json" });
-    const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-    if (touch && navigator.canShare && typeof File === "function") {
+    /* iPhone/iPad: the share sheet (Save to Files). Android and computers: a normal download into
+       Downloads. (Chrome on Android won't share .json files anyway, so it would fall back to this.) */
+    if (isIOS() && navigator.canShare && typeof File === "function") {
       try {
         const file = new File([blob], name, { type: "application/json" });
         if (navigator.canShare({ files: [file] })) {
@@ -1247,6 +1309,81 @@
     reader.readAsText(file);
   }
 
+  /* ================= Past Workouts: progress chart ================= */
+  let hist = { pid: null, ex: null, sel: null };
+  function niceTicks(lo, hi, whole) {
+    if (lo === hi) { lo -= whole ? 1 : 2.5; hi += whole ? 1 : 2.5; }
+    const steps = whole ? [1, 2, 5, 10, 20, 50] : [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
+    const step = steps.find((c) => (hi - lo) / c <= 3) || 100;
+    let t0 = Math.floor(lo / step) * step, t1 = Math.ceil(hi / step) * step;
+    if (t0 < 0) t0 = 0;
+    const out = [];
+    for (let t = t0; t <= t1 + 1e-9; t += step) out.push(Math.round(t * 100) / 100);
+    return out;
+  }
+  function progressCard(p, series) {
+    const exs = L.exercisesLogged(p, state.logs, M.planFor, kindFor);
+    const pills = series.length > 1
+      ? '<div class="pill-row hist-pills">' + series.map(({ p: sp }) => '<button class="pill" data-act="hist-series" data-pid="' + sp.id + '" aria-pressed="' + (sp.id === p.id) + '">' + esc(sp.name) + "</button>").join("") + "</div>"
+      : "";
+    if (!exs.length) return '<section class="card chart-card">' + pills + '<p class="muted small" style="margin:0">Log a weight exercise in ' + esc(p.name) + " to see your progress here.</p></section>";
+    if (!hist.ex || !exs.some((e) => e.name === hist.ex)) { hist.ex = exs[0].name; hist.sel = null; }
+    const pr = L.progress(p, state.logs, hist.ex, M.planFor);
+    const pts = pr.points;
+    const imp = units() === "imperial";
+    const val = (pt) => pr.mode === "kg" ? (imp ? kgToLb(pt.kg) : pt.kg) : pt.reps;
+    const unit = pr.mode === "kg" ? weightUnit() : "reps";
+    const show = (v) => fmtNum(v) + " " + unit;
+    const first = pts[0], last = pts[pts.length - 1];
+    const diff = Math.round((val(last) - val(first)) * 10) / 10;
+    const sub = pts.length < 2 ? "Week " + last.week + ". Log it in another week to see a trend."
+      : diff === 0 ? "Same as Week " + first.week : (diff > 0 ? "+" : "−") + fmtNum(Math.abs(diff)) + " " + unit + " since Week " + first.week;
+    const sel = hist.sel != null && hist.sel < pts.length ? hist.sel : pts.length - 1;
+    const pt = pts[sel];
+    const desc = (x) => "Week " + x.week + (x.when ? " · " + fmtDate(x.when) : "") + ": " + (x.kg > 0 ? fmtW(x.kg) + " " + weightUnit() + " × " : "") + x.reps + " reps";
+
+    // chart geometry
+    const W = 320, H = 150, L0 = 40, R0 = 300, T0 = 14, B0 = 118;
+    const vals = pts.map(val);
+    const ticks = niceTicks(Math.min.apply(null, vals), Math.max.apply(null, vals), pr.mode === "reps");
+    const lo = ticks[0], hi = ticks[ticks.length - 1];
+    const y = (v) => B0 - ((v - lo) / (hi - lo || 1)) * (B0 - T0);
+    const wMin = first.week, wMax = Math.max(last.week, first.week);
+    const x = (w) => wMax === wMin ? (L0 + R0) / 2 : L0 + ((w - wMin) / (wMax - wMin)) * (R0 - L0);
+    let svg = "";
+    ticks.forEach((t) => { svg += '<line x1="' + L0 + '" x2="' + R0 + '" y1="' + y(t) + '" y2="' + y(t) + '" class="ch-grid"/><text x="' + (L0 - 8) + '" y="' + (y(t) + 4) + '" class="ch-tick" text-anchor="end">' + fmtNum(t) + "</text>"; });
+    for (let w = wMin; w <= wMax; w++) svg += '<text x="' + x(w) + '" y="' + (B0 + 22) + '" class="ch-tick" text-anchor="middle">Wk ' + w + "</text>";
+    if (pts.length > 1) svg += '<polyline class="ch-line" points="' + pts.map((q) => x(q.week) + "," + y(val(q))).join(" ") + '"/>';
+    pts.forEach((q, i) => { svg += '<circle class="ch-dot' + (i === sel ? " ch-dot--sel" : "") + '" cx="' + x(q.week) + '" cy="' + y(val(q)) + '" r="' + (i === sel ? 6 : 4.5) + '"/>'; });
+    svg += '<text x="' + Math.min(R0, Math.max(L0, x(last.week))) + '" y="' + (y(val(last)) - 12) + '" class="ch-label" text-anchor="' + (pts.length > 1 ? "end" : "middle") + '">' + fmtNum(val(last)) + "</text>";
+    pts.forEach((q, i) => { svg += '<circle class="ch-hit" data-act="hist-point" data-i="' + i + '" cx="' + x(q.week) + '" cy="' + y(val(q)) + '" r="20"><title>' + esc(desc(q)) + "</title></circle>"; });
+    const label = (pr.mode === "kg" ? "Heaviest set" : "Most reps") + " of " + hist.ex + " each week: " + pts.map((q) => "Week " + q.week + " " + show(val(q))).join(", ");
+
+    return '<section class="card chart-card">' + pills +
+      '<button class="ex-select" data-act="hist-ex" aria-label="Exercise: ' + esc(hist.ex) + '. Tap to change">' + esc(hist.ex) + " " + ICON.down + "</button>" +
+      '<div class="ch-head"><span class="ch-big">' + show(val(last)) + '</span><span class="ch-sub">' + esc(sub) + "</span></div>" +
+      '<span class="muted small">' + (pr.mode === "kg" ? "Heaviest set each week" : "Most reps in a set each week (bodyweight)") + "</span>" +
+      '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '">' + svg + "</svg>" +
+      '<p class="ch-readout" aria-live="polite">' + esc(desc(pt)) + "</p>" +
+      '<details class="ch-table"><summary>See the numbers</summary><ul>' + pts.map((q) => "<li>" + esc(desc(q)) + "</li>").join("") + "</ul></details>" +
+      "</section>";
+  }
+  function exercisePickSheet() {
+    const p = state.programmes[hist.pid];
+    const exs = L.exercisesLogged(p, state.logs, M.planFor, kindFor);
+    openSheet("<h2>Show progress for</h2>" + '<div class="ex-list">' +
+      exs.map((e) => '<button class="ex-row" data-act="hist-ex-pick" data-name="' + esc(e.name) + '"' + (e.name === hist.ex ? ' aria-current="true"' : "") +
+        '><span class="ex-main"><span class="ex-name">' + esc(e.name) + '</span><span class="ex-detail">' + plural(e.sets, "set") + " logged</span></span></button>").join("") +
+      '</div><button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+      onAct(act, el) {
+        if (act !== "hist-ex-pick") return;
+        hist.ex = el.dataset.name; hist.sel = null;
+        closeSheet(); rerenderKeep();
+        return true;
+      }
+    });
+  }
+
   /* ================= Menu ================= */
   function openMenu() {
     const item = (act, label, extra, soon) => '<button class="menu-item" data-act="' + act + '"' + (extra || "") + (soon ? ' aria-disabled="true"' : "") + "><span>" + label + "</span>" + (soon ? "<small>" + soon + "</small>" : "") + "</button>";
@@ -1257,7 +1394,7 @@
       item("back-to-workout", "Back to Workout") +
       item("menu-go", "Programs", ' data-to="programmes"') +
       item("menu-soon", "1RM Test", ' data-msg="The 1RM test returns in version 6.2.0."', "6.2.0") +
-      item("menu-soon", "Past Workouts", ' data-msg="Past Workouts and the progress chart arrive in the next draft."', "Next draft") +
+      item("menu-go", "Past Workouts", ' data-to="history"') +
       item("menu-go", "Equipment Key", ' data-to="equipment"') +
       item("menu-go", "Profile", ' data-to="profile"') +
       item("menu-go", "Settings", ' data-to="settings"') +
@@ -1442,6 +1579,22 @@
       });
     },
     backup: () => backupNow(),
+    "rest-add": () => { if (state.rest) { state.rest.until = Math.max(state.rest.until, Date.now()) + 30000; save(); const s = document.getElementById("rest-slot"); if (s) s.innerHTML = restHtml(); } },
+    "rest-skip": () => { state.rest = null; save(); const s = document.getElementById("rest-slot"); if (s) s.innerHTML = ""; },
+    "open-series": (el) => go("series", { pid: pidOf(el) }),
+    "hist-series": (el) => { hist.pid = el.dataset.pid; hist.ex = null; hist.sel = null; rerenderKeep(); },
+    "hist-ex": () => exercisePickSheet(),
+    "hist-point": (el) => { hist.sel = Number(el.dataset.i); rerenderKeep(); },
+    "hist-del": (el) => {
+      const p = state.programmes[route.params.pid], w = Number(el.dataset.week), d = Number(el.dataset.day);
+      confirmSheet({ title: "Delete Week " + w + " · Day " + (d + 1) + "?", body: "This clears the sets you logged and its completion. It can't be undone.", yes: "Delete workout", danger: true,
+        onYes: () => { L.deleteWorkout(state.logs, p.id, w, d); save(); rerenderKeep(); toast("Workout deleted"); } });
+    },
+    "hist-del-all": () => {
+      const p = state.programmes[route.params.pid];
+      confirmSheet({ title: "Delete all workouts in " + p.name + "?", body: "Every set you logged in this programme is cleared. The programme stays in Programs. It can't be undone, so back up first if you might want them.", yes: "Delete all", danger: true,
+        onYes: () => { delete state.logs[p.id]; save(); back(); toast("Workouts deleted"); } });
+    },
     restore: () => document.getElementById("restore-file").click(),
     "hide-ios-tip": () => { state.settings.hideIosTip = true; save(); rerenderKeep(); },
     "edit-active": () => { const p = activeProgramme(); if (p) go("programme", { pid: p.id }); },
@@ -1495,7 +1648,7 @@
       back();
     },
     setting: (el) => {
-      state.settings[el.dataset.key] = el.dataset.val;
+      state.settings[el.dataset.key] = el.dataset.key === "restSec" ? Number(el.dataset.val) : el.dataset.val;
       save();
       el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b === el));
       if (el.dataset.key === "units") toast(el.dataset.val === "imperial" ? "Weights now show in pounds" : "Weights now show in kilograms");
@@ -1670,6 +1823,18 @@
     if (!el || route.name !== "workout") return;
     const lg = L.getLog(state.logs, route.params.pid, route.params.week, route.params.day);
     if (lg && lg.startedAt && !lg.completedAt) el.textContent = fmtClock(L.elapsedSec(lg, Date.now()));
+    // rest timer
+    const slot = document.getElementById("rest-slot");
+    if (!slot || !state.rest || (lg && lg.completedAt)) return;
+    const over = Date.now() - state.rest.until;
+    if (over > 10000) { state.rest = null; save(); slot.innerHTML = ""; return; }      // "Rest over" stays for 10 seconds
+    const leftEl = document.getElementById("rest-left");
+    if (over < 0 && leftEl) { leftEl.textContent = fmtClock(Math.ceil(-over / 1000)); return; }
+    const done = over >= 0;
+    if (done && !slot.querySelector(".rest-bar--done")) {
+      slot.innerHTML = restHtml();
+      if (navigator.vibrate && document.visibilityState === "visible") { try { navigator.vibrate([200, 100, 200]); } catch (e) { /* not supported */ } }
+    } else if (!done && !leftEl) slot.innerHTML = restHtml();
   }, 1000);
 
   /* Updates: always check GitHub for a newer version, and offer it with a bar instead of
