@@ -548,3 +548,31 @@ html[data-theme="dark"] .wo-card--dnc .wo-last { color: #f6a5a5; }
 html[data-theme="dark"] .wo-dnc-day { background: rgba(214, 58, 58, 0.16); border-color: #f08a8a; color: #f6a5a5; }
 html[data-theme="dark"] .wo-dnc-day--on { background: #d63a3a; border-color: #d63a3a; color: #fff; }
 .ex-sugg { color: var(--tm-teal); font-weight: 600; }
+
+/* ---------- 6.3.1 draft 2 ---------- */
+/* DNC buttons: rectangular like the other buttons, Clear Day's colours; pressed = red, white letters */
+.dnc-btn { border-radius: 10px; height: 40px; background: var(--tm-danger-soft); border: 1px solid rgba(255, 107, 107, 0.35); color: var(--tm-danger); }
+.wo-dnc-day { background: var(--tm-danger-soft); border: 1px solid rgba(255, 107, 107, 0.35); color: var(--tm-danger); }
+html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { background: var(--tm-danger-soft); border-color: rgba(255, 107, 107, 0.35); color: var(--tm-danger); }
+.dnc-btn[aria-pressed="true"], html[data-theme="dark"] .dnc-btn[aria-pressed="true"],
+.wo-dnc-day--on, html[data-theme="dark"] .wo-dnc-day--on { background: #d63a3a; border-color: #d63a3a; color: #fff; }
+/* Week / Day chooser */
+.wo-jump { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 4px 8px; margin: -4px auto 0; border-radius: 8px; color: var(--tm-muted); min-height: 30px; }
+.wo-jump svg { width: 14px; height: 14px; transition: transform .15s; }
+.wo-jump[aria-expanded="true"] svg { transform: rotate(180deg); }
+.wo-jump:active { background: var(--tm-segment); }
+.wo-jump-panel { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; animation: tm-drop .15s ease-out; }
+@keyframes tm-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wo-jump-panel { animation: none; } }
+/* Rest time choices */
+.rest-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rest-choices .pill { justify-content: center; }
+.rest-btns button { min-width: 0; padding: 0 10px; }
+
+/* ---------- 6.4.0: built-in programmes ---------- */
+.preview-day { gap: 8px; }
+.preview-title { margin: 0; font-size: 16px; font-weight: 700; }
+.preview-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.preview-list li span { display: block; }
+.preview-list li span.muted { font-size: 13px; }
+.phase-list { display: flex; flex-direction: column; gap: 8px; }

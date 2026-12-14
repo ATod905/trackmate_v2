@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.3.1";
+  const VERSION = "6.4.0";
   const BUILD = "draft 1";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
@@ -43,7 +43,7 @@
     return {
       schema: 1,
       profile: { name: "", sex: "", heightCm: null, weightKg: null, age: null },
-      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next", hideIosTip: false, restSec: 90 },
+      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next", hideIosTip: false, restSec: 60 },
       programmes: {},
       order: [],
       activeId: null,
@@ -277,6 +277,7 @@
   }
 
   /* ================= Workouts ================= */
+  let jumpOpen = false;          // the Week / Day chooser under the title
   /* A finished workout keeps its own frozen copy of the plan; anything else follows the programme. */
   function workoutPlan(p, week, day) {
     const lg = L.getLog(state.logs, p.id, week, day);
@@ -428,7 +429,7 @@
         '<button class="icon-btn edit-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
       "</div>" +
       (it.note ? '<p class="small muted" style="margin:-4px 0 0">' + esc(it.note) + "</p>" : "") +
-      (last ? '<div class="wo-last"><strong>' + (last.prevRun ? "Last run" : last.week === ctx.week - 1 ? "Last week" : "Week " + last.week) + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
+      (last ? '<div class="wo-last"><strong>' + (last.prevRun ? (ctx.p.continuesPhase ? "Last phase" : "Last run") : last.week === ctx.week - 1 ? "Last week" : "Week " + last.week) + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
       (sgNote ? '<p class="wo-sugg">' + esc(sgNote) + "</p>" : "") +
       '<div class="set-head' + rowShape + '"><span class="set-head-main">' + head + "</span>" + (kind === "strength" ? '<span class="set-head-ss">SS</span>' : "") + "<span></span></div>" +
       rows + "</section>";
@@ -461,6 +462,87 @@
     return '<div class="banner banner--teal"><span style="flex:1"><strong>iPhone tip:</strong> tap Share, then <strong>Add to Home Screen</strong>, and open TrackMate from that icon. ' +
       "Safari can clear a website's saved data if you don't visit it for a while. The Home Screen app keeps it.</span>" +
       '<button class="banner-btn" data-act="hide-ios-tip">Got it</button></div>';
+  }
+
+  /* ================= Built-in programmes (6.4.0) ================= */
+  const BUILTINS = (window.TM_BUILTIN_PROGRAMMES || []);
+  function builtin(key) { return BUILTINS.find((b) => b.key === key) || null; }
+  /* One card per programme; Project Locked In and P90X are one card each, with their phases */
+  function builtinGroups() {
+    const groups = [];
+    BUILTINS.forEach((b) => {
+      const id = b.group || b.key;
+      let g = groups.find((x) => x.id === id);
+      if (!g) { g = { id: id, name: b.group || b.name, phases: [] }; groups.push(g); }
+      g.phases.push(b);
+    });
+    const order = Array.isArray(state.builtinOrder) ? state.builtinOrder : [];
+    return groups.sort((a, b) => {
+      const ia = order.indexOf(a.id), ib = order.indexOf(b.id);
+      return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+    });
+  }
+  function builtinCards() {
+    const groups = builtinGroups();
+    return groups.map((g, i) => {
+      const b = g.phases[0];
+      const phased = g.phases.length > 1;
+      return '<section class="card prog-card">' +
+        '<div class="card-row"><h2 class="prog-name">' + esc(g.name) + "</h2></div>" +
+        '<p class="muted small" style="margin:-6px 0 0">' + (phased ? g.phases.length + " phases · " + b.weekCount + " weeks each" : b.weekCount + " weeks") + " · " + plural(b.dayCount, "day") + " a week</p>" +
+        '<p class="small" style="margin:0">' + esc(b.about) + "</p>" +
+        '<div class="prog-actions">' +
+        '<button class="btn btn-teal btn-pill btn-small" data-act="use-builtin" data-g="' + esc(g.id) + '">Use this</button>' +
+        '<button class="btn btn-outline btn-pill btn-small" data-act="preview" data-key="' + b.key + '">Preview</button>' +
+        '<span class="spacer"></span>' +
+        '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-dir="-1" aria-label="Move ' + esc(g.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
+        '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-dir="1" aria-label="Move ' + esc(g.name) + ' down"' + (i === groups.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
+        "</div></section>";
+    }).join("");
+  }
+  /* Using a built-in makes the person's own copy, so their edits never change the original */
+  function copyBuiltin(b, from) {
+    const now = Date.now();
+    const p = {
+      id: M.uid("prog"), name: uniqueName(b.name), weekCount: b.weekCount, dayCount: b.dayCount,
+      days: M.clone(b.days), overrides: M.clone(b.overrides), createdAt: now, updatedAt: now,
+      source: "builtin", builtin: b.key, about: b.about
+    };
+    if (from) { p.reusedFrom = from.id; p.continuesPhase = true; }
+    state.programmes[p.id] = p;
+    return p;
+  }
+  function startBuiltin(b) {
+    const mine = Object.values(state.programmes).filter((p) => p.builtin === b.key).sort((x, y) => (y.lastUsedAt || y.updatedAt || 0) - (x.lastUsedAt || x.updatedAt || 0));
+    const fresh = () => {
+      const p = copyBuiltin(b);
+      useProgramme(p.id);
+      go("programmes", {}, { replace: route.name === "programmes" });
+      if (!offerOneRM(p.name + " is now in use", true)) toast(p.name + " is now in use");
+    };
+    if (mine.length) {
+      confirmSheet({ title: "You already have " + b.name, body: "Carry on with the one in your programmes, or start a fresh run? A fresh run keeps your old workouts in Past Workouts.",
+        yes: "Carry on", no: "Start a fresh run",
+        onYes: () => { useProgramme(mine[0].id); render(); toast(mine[0].name + " is now in use"); }, onNo: fresh });
+    } else fresh();
+  }
+  function phaseSheet(g, then) {
+    openSheet("<h2>" + esc(g.name) + '</h2><p class="muted small">Which phase? Most people start at Phase 1. Finishing a phase moves you on to the next one by itself.</p>' +
+      '<div class="phase-list">' + g.phases.map((b) => '<button class="btn btn-outline btn-block" data-act="phase-pick" data-key="' + b.key + '">Phase ' + b.phase + (b.phase === 1 ? " (start here)" : "") + "</button>").join("") + "</div>" +
+      '<button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+      onAct(act, el) { if (act !== "phase-pick") return; closeSheet(); then(builtin(el.dataset.key)); return true; }
+    });
+  }
+  /* Finishing a phase starts the next one, picking up from the weights you finished on */
+  function nextPhase(p) {
+    const b = p.builtin && builtin(p.builtin);
+    const nb = b && b.next && builtin(b.next);
+    if (!nb) return null;
+    // Already moved on (e.g. the last day was reopened and completed again): don't make a second copy
+    if (Object.values(state.programmes).some((x) => x.reusedFrom === p.id && x.builtin === nb.key)) return false;
+    const np = copyBuiltin(nb, p);
+    useProgramme(np.id);
+    return np;
   }
 
   const SCREENS = {
@@ -586,8 +668,7 @@
         '<button class="btn btn-teal btn-block" data-act="new-prog">Create Your Program</button>' +
         '<button class="btn btn-outline btn-block" data-act="import-prog">Import a programme file</button>' +
         (cards ? '<p class="section-label">Your programmes</p>' + cards : '<section class="card"><p class="muted" style="margin:0">You haven\'t built a programme yet. Tap <strong>Create Your Program</strong> to start.</p></section>') +
-        '<p class="section-label">Built-in programmes</p>' +
-        '<section class="card"><p class="small muted" style="margin:0">Sklar, The Rock, Fight Club, Lizzo, Rehab GM, Project Locked In and P90X return in version 6.4.0, rebuilt on the new exercise library.</p></section>' +
+        '<p class="section-label">Built-in programmes</p>' + builtinCards() +
         '<input type="file" id="import-file" accept=".json,application/json" hidden></main>';
     },
 
@@ -765,6 +846,29 @@
         '<p class="hint" style="margin:0">Your results set your Week 1 weights for related exercises: bench for chest presses and dips, squat for leg presses and lunges, and so on. After that, hitting your target reps moves you up one step each week. With dumbbells, enter one dumbbell: it counts both.</p></main>';
     },
 
+    preview(params) {
+      const b = builtin(params.key);
+      if (!b) return SCREENS.programmes();
+      const g = builtinGroups().find((x) => x.phases.some((y) => y.key === b.key));
+      const week = M.clamp(params.week || 1, 1, b.weekCount);
+      const weeksDiffer = Object.keys(b.overrides).length > 0;
+      const plan = (d) => b.overrides[week + "-" + d] || b.days[d];
+      const days = b.days.map((_, d) => {
+        const pl = plan(d);
+        return '<section class="card preview-day"><h2 class="preview-title">Day ' + (d + 1) + (pl.title ? " · " + esc(pl.title) : "") + "</h2>" +
+          (pl.items.length ? '<ol class="preview-list">' + pl.items.map((it) => "<li><span>" + esc(it.exercise) + '</span><span class="muted">' + esc(itemSummary(it)) + "</span></li>").join("") + "</ol>"
+            : '<p class="muted small" style="margin:0">Optional: add any activity you like, or rest.</p>') + "</section>";
+      }).join("");
+      return '<main class="screen">' + header(true) +
+        '<h1 class="screen-title">' + esc(g.name) + "</h1>" +
+        '<p class="screen-subtitle">' + esc(b.about) + "</p>" +
+        (g.phases.length > 1 ? '<div class="pill-row">' + g.phases.map((x) => '<button class="pill" data-act="preview" data-key="' + x.key + '" aria-pressed="' + (x.key === b.key) + '">Phase ' + x.phase + "</button>").join("") + "</div>" : "") +
+        (weeksDiffer ? '<div class="pill-row">' + Array.from({ length: b.weekCount }, (_, i) => '<button class="pill" data-act="preview-week" data-w="' + (i + 1) + '" aria-pressed="' + (i + 1 === week) + '">Week ' + (i + 1) + "</button>").join("") + "</div>"
+          : '<p class="hint" style="margin:0">' + b.weekCount + " weeks, each the same plan. Suggested weights move you on week by week.</p>") +
+        days +
+        '<button class="btn btn-teal btn-block" data-act="use-builtin-key" data-key="' + b.key + '">Use ' + esc(g.phases.length > 1 ? "Phase " + b.phase : "this programme") + "</button></main>";
+    },
+
     workout(params) {
       const ctx = workoutCtx(params);
       if (!ctx) return SCREENS.programmes();
@@ -796,21 +900,20 @@
         '<p class="wo-prog">' + esc(p.name) + "</p>" +
         '<div class="wo-title-row">' +
         '<div class="wo-nav"><span aria-hidden="true">PREV</span><button class="icon-btn" data-act="wo-review" data-dir="-1" aria-label="Previous week: same day in Week ' + (week - 1) + '"' + (week <= 1 ? " disabled" : "") + ">" + ICON.left + "</button></div>" +
-        '<div class="wo-title-box"><p class="wo-kicker">Week ' + week + " · Day " + (day + 1) + '</p><h1 class="wo-title">' + esc(plan.title) + "</h1></div>" +
+        '<div class="wo-title-box"><button class="wo-jump" data-act="wo-jump" aria-expanded="' + jumpOpen + '" aria-label="Week ' + week + ", Day " + (day + 1) + '. Choose another week or day"><span class="wo-kicker">Week ' + week + " · Day " + (day + 1) + "</span>" + ICON.down + '</button><h1 class="wo-title">' + esc(plan.title) + "</h1></div>" +
         '<div class="wo-nav"><span aria-hidden="true">NEXT</span><button class="icon-btn" data-act="wo-review" data-dir="1" aria-label="Next week: same day in Week ' + (week + 1) + '"' + (week >= p.weekCount ? " disabled" : "") + ">" + ICON.right + "</button></div></div>" +
         '<div class="wo-progress"><div class="wo-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + t.setsTotal + '" aria-valuenow="' + t.setsDone + '" aria-label="Sets done"><i style="width:' + pct + '%"></i></div><span>' + t.setsDone + " of " + plural(t.setsTotal, "set") + "</span></div>" +
+        (jumpOpen ? '<div class="wo-jump-panel">' +
+          (p.weekCount > 1 ? tabs("Week", p.weekCount, week, "wo-week", weekDone) : "") +
+          (p.dayCount > 1 ? tabs("Day", p.dayCount, day, "wo-day", dayDone) : "") + "</div>" : "") +
         "</div></div>" +
-        '<div class="wo-top">' +
-        (p.weekCount > 1 ? tabs("Week", p.weekCount, week, "wo-week", weekDone) : "") +
-        (p.dayCount > 1 ? tabs("Day", p.dayCount, day, "wo-day", dayDone) : "") +
-        "</div>" +
         doneCard +
         (plan.items.length ? '<p class="hint wo-legend">Grey numbers are a guide: tap a set to log it, or tick it to log the grey numbers. Weights in ' + wUnit + ".</p>" : '<section class="card"><p class="muted" style="margin:0">No exercises on this day yet.</p></section>') +
         cards +
         (locked || ctx.dncDay ? "" :
           '<button class="add-row" data-act="wo-add">+ Add an exercise to this day</button>' +
           '<div class="btn-row">' + (frozen ? "" : '<button class="btn btn-outline btn-small" data-act="open-day" data-pid="' + p.id + '" data-week="' + week + '" data-day="' + day + '">Edit plan</button>') +
-          '<button class="btn btn-danger btn-pill btn-small" data-act="wo-reset"' + (L.hasAnything(log) ? "" : " disabled") + ">Clear Day</button></div>") +
+          '<button class="btn btn-danger btn-small" data-act="wo-reset"' + (L.hasAnything(log) ? "" : " disabled") + ">Clear Day</button></div>") +
         '<div class="wo-footer"><div id="rest-slot">' + (locked || ctx.dncDay ? "" : restHtml()) + "</div>" +
         footerTotals(t, log, wUnit) +
         (locked ? '<button class="btn btn-outline btn-block" data-act="wo-unlock">Edit Completed Workout</button>'
@@ -1192,7 +1295,8 @@
     L.setSet(log, it.id, i, value, Date.now());
     const il = L.itemLog(log, it.id);
     if (!il.equipment && it.equipment) il.equipment = it.equipment;   // record what was used
-    const restSec = Number(state.settings.restSec) || 0;
+    const rs = state.restSession;
+    const restSec = rs && rs.key === ctx.p.id + ":" + ctx.week + "-" + ctx.day ? rs.sec : Number(state.settings.restSec) || 0;
     if (value && restSec && kindFor(it.exercise) === "strength") {
       const t = L.totals(ctx.plan, log, kindFor);
       state.rest = t.setsDone < t.setsTotal ? { until: Date.now() + restSec * 1000 } : null;   // no rest after the last set
@@ -1206,7 +1310,7 @@
     const left = Math.ceil((state.rest.until - Date.now()) / 1000);
     if (left > 0) {
       return '<div class="rest-bar" role="timer" aria-label="Rest timer"><span><strong id="rest-left">' + fmtClock(left) + "</strong> rest left</span>" +
-        '<span class="rest-btns"><button data-act="rest-add">+30s</button><button data-act="rest-skip">Skip</button></span></div>';
+        '<span class="rest-btns"><button data-act="rest-edit">Edit</button><button data-act="rest-add">+30s</button><button data-act="rest-skip">Skip</button></span></div>';
     }
     return '<div class="rest-bar rest-bar--done" role="status"><span><strong>Rest over.</strong> Next set when you\'re ready.</span><span class="rest-btns"><button data-act="rest-skip">OK</button></span></div>';
   }
@@ -1636,7 +1740,11 @@
     });
   }
   function applyImport(out, withProfile) {
-    out.programmes.forEach((p) => { state.programmes[p.id] = p; state.order.push(p.id); });
+    out.programmes.forEach((p) => {
+      const b = BUILTINS.find((x) => x.tm5 === p.importedFrom.series);
+      if (b) { p.builtin = b.key; p.about = b.about; }
+      state.programmes[p.id] = p; state.order.push(p.id);
+    });
     Object.keys(out.logs).forEach((pid) => { state.logs[pid] = out.logs[pid]; });
     const have = new Set(allExercises().map((e) => e.name));
     out.customExercises.forEach((e) => { if (!have.has(e.name)) state.customExercises.push(e); });
@@ -1859,8 +1967,9 @@
       else ACTIONS.continue();
     },
     "open-workout": (el) => go("workout", { pid: pidOf(el), week: Number(el.dataset.week), day: Number(el.dataset.day) }),
+    "wo-jump": () => { jumpOpen = !jumpOpen; rerenderKeep(); },
     "wo-week": (el) => { route.params = Object.assign({}, route.params, { week: Number(el.dataset.v) }); render(); window.scrollTo(0, 0); },
-    "wo-day": (el) => { route.params = Object.assign({}, route.params, { day: Number(el.dataset.v) }); render(); window.scrollTo(0, 0); },
+    "wo-day": (el) => { route.params = Object.assign({}, route.params, { day: Number(el.dataset.v) }); jumpOpen = false; render(); window.scrollTo(0, 0); },
     "wo-review": (el) => { route.params = Object.assign({}, route.params, { week: route.params.week + Number(el.dataset.dir) }); render(); window.scrollTo(0, 0); },
     "wo-info": (el) => { const ctx = currentWorkout(); const it = ctx && itemOf(ctx, el.dataset.id); if (it) infoSheet(it.exercise); },
     "wo-equip": (el) => equipSheet(el.dataset.id),
@@ -1901,7 +2010,12 @@
         const log = L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day);
         L.complete(log, ctx.plan, Date.now());
         save(); render(); window.scrollTo(0, 0);
-        if (nextUp(ctx.p).finished) {
+        const np = nextUp(ctx.p).finished ? nextPhase(ctx.p) : null;
+        if (np) {
+          const b = builtin(np.builtin);
+          confirmSheet({ title: "Phase " + (b.phase - 1) + " complete!", body: "Well done! " + np.name + " is now your programme. Its Week 1 picks up from the weights you finished on.",
+            yes: "Start Phase " + b.phase, no: "Not now", onYes: () => { const n = nextUp(np); go("workout", { pid: np.id, week: n.week, day: n.day }); } });
+        } else if (np !== false && nextUp(ctx.p).finished) {
           confirmSheet({ title: "Programme finished!", body: "That's every workout in " + ctx.p.name + ". Well done! Would you like to retest your 1RM now?",
             yes: "Retest my 1RM", no: "Not now", onYes: () => go("onerm") });
         } else toast("Workout complete. Well done!");
@@ -1979,6 +2093,27 @@
     "tm5-file": () => document.getElementById("tm5-file").click(),
     "tm5-handoff": () => { const d = readHandoff(); if (d) previewImport(d); else toast("TrackMate 5's data isn't here any more. Choose the file instead."); },
     "rest-add": () => { if (state.rest) { state.rest.until = Math.max(state.rest.until, Date.now()) + 30000; save(); const s = document.getElementById("rest-slot"); if (s) s.innerHTML = restHtml(); } },
+    "rest-edit": () => {
+      const ctx = currentWorkout();
+      if (!ctx) return;
+      const key = ctx.p.id + ":" + ctx.week + "-" + ctx.day;
+      const cur = state.restSession && state.restSession.key === key ? state.restSession.sec : Number(state.settings.restSec) || 60;
+      openSheet("<h2>Rest time</h2>" +
+        '<p class="muted small">For the rest of this workout. Your usual rest in Settings stays as it is.</p>' +
+        '<div class="rest-choices">' + [30, 45, 60, 90, 120, 180].map((v) => '<button class="pill" data-act="rest-pick" data-v="' + v + '" aria-pressed="' + (v === cur) + '">' + (v < 60 ? v + " s" : v % 60 ? (v / 60).toFixed(1).replace(".0", "") + " min" : v / 60 + " min") + "</button>").join("") + "</div>" +
+        '<button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+        onAct(act, el) {
+          if (act !== "rest-pick") return;
+          const sec = Number(el.dataset.v);
+          state.restSession = { key: key, sec: sec };
+          if (state.rest) state.rest.until = Date.now() + sec * 1000;      // restart this rest at the new length
+          save(); closeSheet();
+          const slot = document.getElementById("rest-slot"); if (slot) slot.innerHTML = restHtml();
+          toast("Rest set to " + el.textContent + " for this workout");
+          return true;
+        }
+      });
+    },
     "rest-skip": () => { state.rest = null; save(); const s = document.getElementById("rest-slot"); if (s) s.innerHTML = ""; },
     "open-series": (el) => go("series", { pid: pidOf(el) }),
     "hist-series": (el) => { hist.pid = el.dataset.pid; hist.ex = null; hist.sel = null; rerenderKeep(); },
@@ -2097,6 +2232,21 @@
 
     "new-prog": () => newProgrammeSheet(),
     "import-prog": () => document.getElementById("import-file").click(),
+    "use-builtin": (el) => {
+      const g = builtinGroups().find((x) => x.id === el.dataset.g);
+      if (!g) return;
+      if (g.phases.length > 1) phaseSheet(g, startBuiltin); else startBuiltin(g.phases[0]);
+    },
+    "use-builtin-key": (el) => { const b = builtin(el.dataset.key); if (b) startBuiltin(b); },
+    preview: (el) => { const p = { key: el.dataset.key }; if (route.name === "preview") { route.params = p; render(); window.scrollTo(0, 0); } else go("preview", p); },
+    "preview-week": (el) => { route.params = Object.assign({}, route.params, { week: Number(el.dataset.w) }); rerenderKeep(); },
+    "move-builtin": (el) => {
+      const ids = builtinGroups().map((g) => g.id);
+      const i = ids.indexOf(el.dataset.g), j = i + Number(el.dataset.dir);
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      state.builtinOrder = ids; save(); rerenderKeep();
+    },
     "use-prog": (el) => {
       const pid = pidOf(el);
       useProgramme(pid); render();
@@ -2299,5 +2449,5 @@
     });
   }
   // For tests in a browser: read-only peek at the saved data
-  window.TrackMate = { version: VERSION, build: BUILD, data: () => M.clone(state) };
+  window.TrackMate = { version: VERSION, build: BUILD, data: () => M.clone(state), go: (n, p) => go(n, p) };
 })();

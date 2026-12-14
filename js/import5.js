@@ -127,11 +127,41 @@
     const existingNames = new Set((ctx.existing || []).map((p) => p.name.toLowerCase()));
     const already = (s) => (ctx.existing || []).find((p) => p.importedFrom && p.importedFrom.app === "TrackMate 5" && p.importedFrom.series === s.name);
 
+    /* TrackMate 5 lays Classic P90X out as 8 slots, with Ab Ripper X on its own after days 1, 3 and 5.
+       TrackMate 6 joins each Ab Ripper to the workout before it (5 days, like the built-in), logs included. */
+    const isAbs = (d) => /^abs?$/i.test(String(d.theme || d.title || "").trim());
+    function foldAbRipper(list) {
+      list = Array.isArray(list) ? list : [];
+      if (!list.some(isAbs)) return list;
+      const out = [];
+      const weeks = Array.from(new Set(list.map((d) => d.week))).sort((x, y) => x - y);
+      weeks.forEach((w) => {
+        const wk = list.filter((d) => d.week === w).sort((x, y) => x.day - y.day);
+        const kept = [];
+        wk.forEach((d) => {
+          const prev = kept[kept.length - 1];
+          if (isAbs(d) && prev) {
+            prev.exercises = prev.exercises.concat(d.exercises.map((e) => Object.assign({}, e, { notes: ("Ab Ripper X. " + (e.notes || "")).trim() })));
+            if (!/ab ripper/i.test(prev.theme || "")) prev.theme = String(prev.theme || prev.title || "").trim() + " + AB RIPPER";
+            const times = (k) => [prev[k], d[k]].filter((t) => t != null);
+            if (times("startedAt").length) prev.startedAt = Math.min.apply(null, times("startedAt"));
+            if (times("endedAt").length) prev.endedAt = Math.max.apply(null, times("endedAt"));
+            if (prev.completed && d.completed) {
+              prev.completedAt = Math.max(prev.completedAt || 0, d.completedAt || 0) || prev.completedAt;
+              if (prev.durationSec != null && d.durationSec != null) prev.durationSec += d.durationSec;
+            }
+          } else kept.push(Object.assign({}, d, { exercises: d.exercises.slice() }));
+        });
+        kept.forEach((d, i) => out.push(Object.assign(d, { day: i })));
+      });
+      return out;
+    }
+
     (exp.series || []).forEach((s) => {
       const prev = already(s);
       if (prev) { report.skipped.push({ name: s.name, as: prev.name }); return; }
-      const days = Array.isArray(s.days) ? s.days : [];
       custom = !!s.custom;
+      const days = custom ? (Array.isArray(s.days) ? s.days : []) : foldAbRipper(s.days);
       const hasData = (d) => d.completed || d.dnc || d.exercises.some((e) => e.dnc || (e.sets || []).some(Boolean));
       let dayCount = 0;
       days.forEach((d) => { if (d.exercises.length || hasData(d)) dayCount = Math.max(dayCount, d.day + 1); });
@@ -150,7 +180,7 @@
 
       const titleOf = (d) => {
         const t = String((d && (d.theme || d.title)) || "").trim();
-        return t && !/^day\s*\d+$/i.test(t) ? t.charAt(0) + t.slice(1).toLowerCase() : null;
+        return t && !/^day\s*\d+$/i.test(t) ? (t.charAt(0) + t.slice(1).toLowerCase()).replace(/ab ripper/, "Ab Ripper") : null;
       };
 
       /* Each day's main plan is the one most weeks used (a one-off change in Week 1 stays a one-off).
