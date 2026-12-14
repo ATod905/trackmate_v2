@@ -242,6 +242,18 @@ button { cursor: pointer; }
 .pill[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: #fff; }
 
 /* ---------- Picker ---------- */
+.sheet:has(.pick-top) { padding-top: 0; padding-bottom: 0; gap: 10px; height: 92vh; }
+.pick-top { position: sticky; top: 0; z-index: 2; background: var(--tm-card); padding: 10px 0 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--tm-segment); }
+.pick-top h2 { margin: 6px 0 0; }
+.pick-top .hint { margin: -6px 0 0; }
+.chip-grid { display: grid; grid-template-columns: 0.75fr 0.95fr 1fr 1.4fr 0.9fr; gap: 6px; }
+.chip-grid .pill { padding: 6px 2px; font-size: 13px; min-height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-head-cat { font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--tm-text); margin: 12px 0 2px; }
+.pick-head-cat .muted { font-weight: 600; }
+.pick-row { display: flex; gap: 6px; }
+.pick-row .icon-btn { align-self: center; flex: none; }
+.pick-more { align-self: flex-start; font-weight: 600; }
+.pick-bottom { position: sticky; bottom: 0; background: var(--tm-card); padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 12px -6px var(--tm-card); margin-top: auto; }
 .search { position: relative; }
 .search input { padding-left: 38px; }
 .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--tm-muted); }

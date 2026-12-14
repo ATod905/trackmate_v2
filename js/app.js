@@ -14,7 +14,7 @@
   "use strict";
 
   const VERSION = "6.0.0";
-  const BUILD = "draft 1";
+  const BUILD = "draft 1.1";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const $app = document.getElementById("app");
@@ -25,6 +25,8 @@
   const EQUIP = ["DB", "BB", "KB", "BND", "BW", "MCH", "CBL"];
   const EQUIP_SHORT = { DB: "DB", BB: "BB", KB: "KB", BND: "Bnd", BW: "BW", MCH: "Mch", CBL: "Cbl" };
   const CATEGORIES = TM_CATEGORIES.slice();
+  // Bubble order: two rows of five, long words stacked in the wide column
+  const CHIP_ORDER = ["All", "Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Cardio", "Mobility", "Yoga"];
 
   function customExercises() { return state.customExercises || []; }
   function allExercises() { return TM_EXERCISES.concat(customExercises()); }
@@ -476,12 +478,18 @@
       '<button class="btn btn-outline btn-block" data-act="sheet-close">Close</button>');
   }
 
-  /* --- Exercise picker: one list for every screen, searched by name and "also called" names --- */
+  /* --- Exercise picker: one list for every screen, searched by name, "also called" names, category and muscles --- */
   function norm(s) { return String(s).toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
+  const CATEGORY_WORDS = { chest: "Chest", pecs: "Chest", back: "Back", lats: "Back", shoulder: "Shoulders", shoulders: "Shoulders", delts: "Shoulders",
+    arm: "Arms", arms: "Arms", biceps: "Arms", triceps: "Arms", leg: "Legs", legs: "Legs", core: "Core", abs: "Core", cardio: "Cardio",
+    mobility: "Mobility", stretch: "Mobility", stretches: "Mobility", stretching: "Mobility", yoga: "Yoga" };
+  function categoryFromQuery(q) { return CATEGORY_WORDS[norm(q)] || null; }
+  function inCategory(e, cat) { return cat === "All" || e.category === cat || (e.alsoIn || []).includes(cat); }
+  function byPopularThenName(a, b) { return (b.popular ? 1 : 0) - (a.popular ? 1 : 0) || a.name.localeCompare(b.name); }
   function searchExercises(q, cat) {
     const words = norm(q).split(" ").filter(Boolean);
-    const pool = allExercises().filter((e) => cat === "All" || e.category === cat || (e.alsoIn || []).includes(cat));
-    if (!words.length) return pool.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const pool = allExercises().filter((e) => inCategory(e, cat));
+    if (!words.length) return pool.slice().sort(byPopularThenName);
     const scored = [];
     pool.forEach((e) => {
       const names = [e.name].concat(e.alsoCalled || []).map(norm);
@@ -491,44 +499,73 @@
         const tokens = n.split(" ");
         let s = words.every((w) => tokens.some((t) => t.startsWith(w))) ? 2 : 1;   // whole words beat parts of words
         if (n === words.join(" ")) s += 5;                                          // exact name
-        s += Math.min(e.uses || 0, 4) * 0.3;                                       // common in programmes first
         if (idx > 0) s -= 0.5;                                                      // main name beats an "also called" name
         best = Math.max(best, s);
       });
-      if (best > 0) scored.push([best, e]);
+      if (!best && e.muscles && words.every((w) => norm(e.muscles).includes(w))) best = 0.6;   // "glutes", "hamstrings"
+      if (best) {
+        best += e.popular ? 1 : Math.min(e.uses || 0, 4) * 0.15;
+        scored.push([best, e]);
+      }
     });
     return scored.sort((a, b) => b[0] - a[0] || a[1].name.length - b[1].name.length).map((x) => x[1]);
   }
   function pickerSheet(mode, swapIndex) {
     let cat = state.picker.lastCategory || "All";
+    if (cat !== "All" && !CATEGORIES.includes(cat)) cat = "All";
     let q = "";
     let added = 0;
-    const chips = () => ["All"].concat(CATEGORIES).map((c) => '<button class="pill" data-act="pick-cat" data-cat="' + c + '" aria-pressed="' + (c === cat) + '">' + c + "</button>").join("");
-    const listHtml = () => {
-      const res = searchExercises(q, cat);
-      const shown = res.slice(0, 80);
-      return shown.map((e) => '<div style="display:flex;gap:6px"><button class="pick-item" data-act="pick" data-name="' + esc(e.name) + '"><span class="ex-main"><span class="ex-name">' + esc(e.name) + '</span><span class="ex-detail">' +
-        esc([e.category, e.equipment ? EQUIP_SHORT[e.equipment] : null].filter(Boolean).join(" · ")) + "</span></span></button>" +
-        '<button class="icon-btn" style="align-self:center" data-act="pick-info" data-name="' + esc(e.name) + '" aria-label="How to do ' + esc(e.name) + '">' + ICON.info + "</button></div>").join("") +
-        (res.length > shown.length ? '<p class="hint">' + (res.length - shown.length) + " more: type to narrow it down.</p>" : "") +
-        (res.length ? "" : '<p class="muted small">Nothing found. Try another word, or add your own exercise.</p>') +
-        '<button class="text-btn" data-act="custom-ex">Can\'t find it? Add your own exercise</button>';
+    const open = new Set();          // categories expanded with "Show all"
+    const row = (e) => '<div class="pick-row"><button class="pick-item" data-act="pick" data-name="' + esc(e.name) + '"><span class="ex-main"><span class="ex-name">' + esc(e.name) + '</span><span class="ex-detail">' +
+      esc([e.category, e.equipment ? EQUIP_SHORT[e.equipment] : null].filter(Boolean).join(" · ")) + "</span></span></button>" +
+      '<button class="icon-btn" data-act="pick-info" data-name="' + esc(e.name) + '" aria-label="How to do ' + esc(e.name) + '">' + ICON.info + "</button></div>";
+    const chips = () => CHIP_ORDER.map((c) => '<button class="pill" data-act="pick-cat" data-cat="' + c + '" aria-pressed="' + (c === cat) + '">' + c + "</button>").join("");
+    let viewAll = true;
+    const section = (c, list, alwaysAll) => {
+      const popular = list.filter((e) => e.popular);
+      const showAll = alwaysAll || open.has(c) || !popular.length;
+      const shown = showAll ? list : popular;
+      return '<h3 class="pick-head-cat">' + (viewAll ? esc(c) : showAll ? "All " + esc(c) + " exercises" : "Popular " + esc(c)) + ' <span class="muted">' + list.length + "</span></h3>" +
+        shown.map(row).join("") +
+        (showAll ? "" : '<button class="text-btn pick-more" data-act="pick-more" data-cat="' + c + '">Show all ' + list.length + " " + esc(c) + " exercises</button>");
     };
-    openSheet("<h2>" + (mode === "swap" ? "Swap exercise" : "Add exercise") + '</h2><p class="hint" id="pick-count">' + (mode === "swap" ? "Sets and reps stay the same." : "Tap to add. You can add several.") + "</p>" +
-      '<label class="search"><span class="sr-only" hidden>Search exercises</span>' + ICON.search + '<input class="input" id="pick-q" type="search" placeholder="Search, e.g. bench or skull crusher" autocomplete="off" aria-label="Search exercises"></label>' +
-      '<div class="chip-scroll" id="pick-cats">' + chips() + "</div>" +
+    const listHtml = () => {
+      const typedCat = categoryFromQuery(q);
+      if (q && !typedCat) {
+        const res = searchExercises(q, cat);
+        const shown = res.slice(0, 60);
+        return (res.length ? '<h3 class="pick-head-cat">Results <span class="muted">' + res.length + "</span></h3>" + shown.map(row).join("") : '<p class="muted small">Nothing found for “' + esc(q) + '”. Try another word, a muscle like “glutes”, or a category like “legs”.</p>') +
+          (res.length > shown.length ? '<p class="hint">' + (res.length - shown.length) + " more: add another word to narrow it down.</p>" : "") +
+          '<button class="text-btn" data-act="custom-ex">Can\'t find it? Add your own exercise</button>';
+      }
+      const viewCat = typedCat || cat;
+      viewAll = viewCat === "All";
+      const groups = viewCat === "All" ? CATEGORIES : [viewCat];
+      return groups.map((c) => {
+        const list = allExercises().filter((e) => (viewCat === "All" ? e.category === c : inCategory(e, c))).sort(byPopularThenName);
+        return list.length ? section(c, list, Boolean(typedCat)) : "";
+      }).join("") + '<button class="text-btn" data-act="custom-ex">Can\'t find it? Add your own exercise</button>';
+    };
+    const refresh = () => { document.getElementById("pick-list").innerHTML = listHtml(); };
+    openSheet('<div class="pick-top"><h2>' + (mode === "swap" ? "Swap exercise" : "Add exercise") + '</h2><p class="hint" id="pick-count">' + (mode === "swap" ? "Sets and reps stay the same." : "Tap to add. You can add several.") + "</p>" +
+      '<label class="search">' + ICON.search + '<input class="input" id="pick-q" type="search" placeholder="Search: bench, glutes, legs…" autocomplete="off" aria-label="Search exercises"></label>' +
+      '<div class="chip-grid" id="pick-cats" role="group" aria-label="Categories">' + chips() + "</div></div>" +
       '<div class="pick-list" id="pick-list">' + listHtml() + "</div>" +
-      '<button class="btn btn-teal btn-block" data-act="sheet-close">Done</button>', {
+      '<div class="pick-bottom"><button class="btn btn-teal btn-block" data-act="sheet-close">Done</button></div>', {
       onAct(act, el) {
         if (act === "pick-cat") {
           cat = el.dataset.cat;
           state.picker.lastCategory = cat; save();
+          open.clear();
+          if (q) { q = ""; document.getElementById("pick-q").value = ""; }
           document.getElementById("pick-cats").innerHTML = chips();
-          document.getElementById("pick-list").innerHTML = listHtml();
+          refresh();
+          document.getElementById("pick-list").scrollIntoView({ block: "nearest" });
           return true;
         }
+        if (act === "pick-more") { open.add(el.dataset.cat); refresh(); return true; }
         if (act === "pick-info") { const n = el.dataset.name; infoSheet(n); sheet.onClose = () => pickerSheet(mode, swapIndex); return true; }
-        if (act === "custom-ex") { customExerciseSheet(mode, swapIndex, q); return true; }
+        if (act === "custom-ex") { customExerciseSheet(mode, swapIndex, categoryFromQuery(q) ? "" : q); return true; }
         if (act === "pick") {
           const name = el.dataset.name;
           if (mode === "swap") {
@@ -545,14 +582,15 @@
           edit.plan.items.push(M.newItem(name, exMeta(name), state.picker.lastSets));
           added++;
           markDirty();
-          el.innerHTML = '<span class="ex-main"><span class="ex-name">' + esc(name) + '</span><span class="ex-detail" style="color:var(--tm-teal)">Added ✓ (tap to add again)</span></span>';
+          el.querySelector(".ex-detail").textContent = "Added ✓ (tap to add again)";
+          el.querySelector(".ex-detail").style.color = "var(--tm-teal)";
           document.getElementById("pick-count").textContent = plural(added, "exercise") + " added to Day " + (edit.day + 1) + ".";
           return true;
         }
       }
     });
     const input = document.getElementById("pick-q");
-    input.addEventListener("input", () => { q = input.value; document.getElementById("pick-list").innerHTML = listHtml(); });
+    input.addEventListener("input", () => { q = input.value; refresh(); });
   }
 
   function customExerciseSheet(mode, swapIndex, typed) {

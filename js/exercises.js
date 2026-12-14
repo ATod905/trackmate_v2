@@ -2,7 +2,8 @@
    Built 14 Dec 2026 from the review sheet 'TrackMate 6 - exercise library'. Edit the sheet, then rebuild this file. */
 const TM_EQUIPMENT = {DB: 'Dumbbells (per hand)', BB: 'Barbell', KB: 'Kettlebell', BND: 'Resistance band', BW: 'Bodyweight', MCH: 'Machine', CBL: 'Cable'};
 const TM_CATEGORIES = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core', 'Cardio', 'Mobility', 'Yoga'];
-/* uses = how many built-in programmes use the exercise (search shows common ones first) */
+/* popular = shown first in the picker (Aleks can change these in the sheet's "Show first" column).
+   uses = how many built-in programmes use the exercise. */
 const TM_EXERCISES = [
 {
 "name": "Alternating Dumbbell Curl",
@@ -51,7 +52,8 @@ const TM_EXERCISES = [
 "Hammer Curl",
 "Dumbbell Curl",
 "Congdon Curls"
-]
+],
+"popular": true
 },
 {
 "name": "Bayesian Cable Curl",
@@ -142,7 +144,8 @@ const TM_EXERCISES = [
 "Preacher Curl",
 "Congdon Curls"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Cable Curl + Rope Pushdown (Superset)",
@@ -220,7 +223,8 @@ const TM_EXERCISES = [
 "Tricep Pushdown (Single Arm)",
 "Resistance Band Pushdown"
 ],
-"uses": 6
+"uses": 6,
+"popular": true
 },
 {
 "name": "Chair Dips",
@@ -384,7 +388,8 @@ const TM_EXERCISES = [
 "alternatives": [
 "Bench Dip",
 "Chair Dips"
-]
+],
+"popular": true
 },
 {
 "name": "Drag Curl",
@@ -430,7 +435,8 @@ const TM_EXERCISES = [
 "Static Arm Curls",
 "In-Out Hammer Curls"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Dumbbell Kickback",
@@ -586,7 +592,8 @@ const TM_EXERCISES = [
 "Static Arm Curls",
 "In-Out Hammer Curls"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Hammer Curl + Tricep Pushdown (Superset)",
@@ -669,7 +676,8 @@ const TM_EXERCISES = [
 "Strip-Set Curls",
 "Static Arm Curls"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Incline Hammer Curls (Dumbbell)",
@@ -1007,7 +1015,8 @@ const TM_EXERCISES = [
 "Side-Leaning Tricep Extensions",
 "Front-to-Back Tricep Extensions"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Overhead Tricep Extensions",
@@ -1060,7 +1069,8 @@ const TM_EXERCISES = [
 "Congdon Curls",
 "Open Arm Curls"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Resistance Band Curl",
@@ -1364,7 +1374,8 @@ const TM_EXERCISES = [
 "howTo": "Lie on a bench holding an EZ bar over your chest. Lower it towards your forehead by bending your elbows only. Press back up to straight arms.",
 "alsoCalled": [
 "Lying Tricep Extension (EZ-Bar)"
-]
+],
+"popular": true
 },
 {
 "name": "Spider Curl",
@@ -1474,7 +1485,8 @@ const TM_EXERCISES = [
 "Tricep Pushdown (Single Arm)",
 "Resistance Band Pushdown"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Tricep Pushdown (Single Arm)",
@@ -1683,7 +1695,8 @@ const TM_EXERCISES = [
 "Stiff-Leg Deadlift",
 "Conventional Deadlift"
 ],
-"uses": 5
+"uses": 5,
+"popular": true
 },
 {
 "name": "Bent-Over Barbell Row",
@@ -1703,7 +1716,8 @@ const TM_EXERCISES = [
 "Machine Row",
 "Seated Cable Row"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Chest-Supported Dumbbell Row",
@@ -1723,7 +1737,8 @@ const TM_EXERCISES = [
 "Single-Arm Cable Row",
 "Bent-Over Barbell Row"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Chin-Up",
@@ -1789,7 +1804,8 @@ const TM_EXERCISES = [
 "Sumo Deadlift",
 "Deficit Deadlift",
 "Stiff-Leg Deadlift"
-]
+],
+"popular": true
 },
 {
 "name": "Corn Cob Pull-Ups",
@@ -1858,7 +1874,8 @@ const TM_EXERCISES = [
 "Machine Row",
 "Seated Cable Row",
 "Single-Arm Cable Row"
-]
+],
+"popular": true
 },
 {
 "name": "Elbows-Out Lawnmowers",
@@ -1884,7 +1901,8 @@ const TM_EXERCISES = [
 "Wide Face Pull (Upper Back Focus)",
 "Resistance Band Face Pull"
 ],
-"uses": 5
+"uses": 5,
+"popular": true
 },
 {
 "name": "Good Morning",
@@ -1997,7 +2015,8 @@ const TM_EXERCISES = [
 "Straight-Arm Rope Pulldown",
 "Lat Pulldown (Close Grip)"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Lat Pulldown (Close Grip)",
@@ -2205,7 +2224,8 @@ const TM_EXERCISES = [
 "Switch Grip Pull-Ups",
 "Closed-Grip Overhand Pull-Ups"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Pull-Up / Weighted Pull-Up",
@@ -2383,7 +2403,8 @@ const TM_EXERCISES = [
 "Single-Arm Machine Row",
 "Reverse Grip Bent-Over Rows"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Single-Arm Cable Row",
@@ -2721,7 +2742,8 @@ const TM_EXERCISES = [
 "Upright Bike",
 "Recumbent Bike"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Box Jump",
@@ -2793,7 +2815,8 @@ const TM_EXERCISES = [
 "Elliptical",
 "Elliptical Trainer",
 "Cross Trainer"
-]
+],
+"popular": true
 },
 {
 "name": "Double Unders",
@@ -2833,7 +2856,8 @@ const TM_EXERCISES = [
 "Farmer's Carry (Heavy)",
 "Overhead Carry",
 "Yoke Carry"
-]
+],
+"popular": true
 },
 {
 "name": "Farmer's Carry (Heavy)",
@@ -2866,7 +2890,8 @@ const TM_EXERCISES = [
 "HYROX",
 "Les Mills BodyPump - Heavy",
 "Les Mills BodyPump"
-]
+],
+"popular": true
 },
 {
 "name": "HYROX",
@@ -2892,7 +2917,7 @@ const TM_EXERCISES = [
 },
 {
 "name": "Hot Yoga",
-"category": "Cardio",
+"category": "Yoga",
 "equipment": null,
 "type": "session",
 "muscles": "Flexibility, balance, heart and lungs",
@@ -2920,7 +2945,8 @@ const TM_EXERCISES = [
 "Treadmill Run",
 "Treadmill Walk"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Jump Rope",
@@ -2928,7 +2954,8 @@ const TM_EXERCISES = [
 "equipment": null,
 "type": "cardio",
 "muscles": "Calves, heart and lungs",
-"howTo": "Turn the rope with your wrists, keeping your elbows close. Jump just high enough to clear it, landing softly on the balls of your feet. Log your time or rounds."
+"howTo": "Turn the rope with your wrists, keeping your elbows close. Jump just high enough to clear it, landing softly on the balls of your feet. Log your time or rounds.",
+"popular": true
 },
 {
 "name": "Les Mills BodyPump",
@@ -3033,7 +3060,8 @@ const TM_EXERCISES = [
 "Treadmill",
 "Bike (Stationary)",
 "Ski Erg"
-]
+],
+"popular": true
 },
 {
 "name": "Select Activity",
@@ -3108,7 +3136,8 @@ const TM_EXERCISES = [
 "Treadmill",
 "Bike (Stationary)",
 "Incline Treadmill Walk"
-]
+],
+"popular": true
 },
 {
 "name": "Suitcase Carry",
@@ -3178,7 +3207,8 @@ const TM_EXERCISES = [
 "Incline Treadmill Walk",
 "Treadmill",
 "Treadmill Walk"
-]
+],
+"popular": true
 },
 {
 "name": "Treadmill Walk",
@@ -3192,7 +3222,8 @@ const TM_EXERCISES = [
 "Incline Treadmill Walk",
 "Treadmill",
 "Treadmill Run"
-]
+],
+"popular": true
 },
 {
 "name": "Upright Bike",
@@ -3209,7 +3240,7 @@ const TM_EXERCISES = [
 },
 {
 "name": "Yoga",
-"category": "Cardio",
+"category": "Yoga",
 "equipment": null,
 "type": "session",
 "muscles": "Flexibility, balance, core",
@@ -3218,7 +3249,8 @@ const TM_EXERCISES = [
 "Hot Yoga",
 "Pilates",
 "Active Recovery"
-]
+],
+"popular": true
 },
 {
 "name": "Yoke Carry",
@@ -3253,7 +3285,8 @@ const TM_EXERCISES = [
 "High-to-Low Cable Chest Press",
 "Low-to-High Cable Chest Press"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Cable / Pec Fly",
@@ -3291,7 +3324,8 @@ const TM_EXERCISES = [
 "Incline Dumbbell Fly",
 "Single-Arm Cable Chest Fly"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Cable Chest Fly (Low to High)",
@@ -3365,7 +3399,8 @@ const TM_EXERCISES = [
 "High-to-Low Cable Chest Press",
 "Low-to-High Cable Chest Press"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Close-Grip Bench Press (Chest Bias)",
@@ -3510,7 +3545,8 @@ const TM_EXERCISES = [
 "alsoCalled": [
 "Dips (Chest Variation)"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Dive-Bomber Push-Ups",
@@ -3547,7 +3583,8 @@ const TM_EXERCISES = [
 "High-to-Low Cable Chest Press",
 "Low-to-High Cable Chest Press"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Dumbbell Fly",
@@ -3681,7 +3718,8 @@ const TM_EXERCISES = [
 "High-to-Low Cable Chest Press",
 "Low-to-High Cable Chest Press"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Incline Chest Press Machine",
@@ -3739,7 +3777,8 @@ const TM_EXERCISES = [
 "High-to-Low Cable Chest Press",
 "Low-to-High Cable Chest Press"
 ],
-"uses": 5
+"uses": 5,
+"popular": true
 },
 {
 "name": "Incline Machine or Smith Incline",
@@ -3908,7 +3947,8 @@ const TM_EXERCISES = [
 "Pec Deck / Chest Fly Machine",
 "Pec Deck / Machine Flyes"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Planche Push-Ups",
@@ -3983,7 +4023,8 @@ const TM_EXERCISES = [
 "One-Arm Push-Ups",
 "Military Push-Ups"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Resistance Band Chest Fly",
@@ -4271,7 +4312,8 @@ const TM_EXERCISES = [
 "alsoCalled": [
 "Ab-Wheel Rollout"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Abs (Repeat Day 3 Circuit)",
@@ -4305,7 +4347,8 @@ const TM_EXERCISES = [
 "Weighted Crunch Reach",
 "Crunch",
 "Reverse Crunch"
-]
+],
+"popular": true
 },
 {
 "name": "Bird Dog",
@@ -4330,7 +4373,8 @@ const TM_EXERCISES = [
 "Reverse Crunch",
 "Bicycle Crunch"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Cable Woodchop",
@@ -4404,7 +4448,8 @@ const TM_EXERCISES = [
 "Weighted Crunch Reach",
 "Reverse Crunch",
 "Bicycle Crunch"
-]
+],
+"popular": true
 },
 {
 "name": "Crunchy Frog",
@@ -4433,7 +4478,8 @@ const TM_EXERCISES = [
 "alsoCalled": [
 "Dead Bugs"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Dragon Flag",
@@ -4516,7 +4562,8 @@ const TM_EXERCISES = [
 "Hip Rock ’n’ Raise",
 "Captain's Chair Leg Raise"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Heel Touches",
@@ -4681,7 +4728,8 @@ const TM_EXERCISES = [
 "alternatives": [
 "Resistance Band Pallof Press"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Plank",
@@ -4697,7 +4745,8 @@ const TM_EXERCISES = [
 "Weighted Plank",
 "Copenhagen Plank",
 "Side Plank with Reach"
-]
+],
+"popular": true
 },
 {
 "name": "Plank Twist",
@@ -4802,7 +4851,8 @@ const TM_EXERCISES = [
 "Plank Twist",
 "Mason Twist",
 "Weighted Russian Twist"
-]
+],
+"popular": true
 },
 {
 "name": "Side Plank",
@@ -4818,7 +4868,8 @@ const TM_EXERCISES = [
 "Weighted Plank",
 "Copenhagen Plank",
 "Side Plank with Reach"
-]
+],
+"popular": true
 },
 {
 "name": "Side Plank Reach-Throughs",
@@ -5039,7 +5090,8 @@ const TM_EXERCISES = [
 "Goblet Squat",
 "Power Squats"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Balance Lunges",
@@ -5070,7 +5122,8 @@ const TM_EXERCISES = [
 "Hip Thrust (Weighted)",
 "Resistance Band Hip Thrust"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Barbell Walking Lunges",
@@ -5155,7 +5208,8 @@ const TM_EXERCISES = [
 "Frog Squats",
 "Jump Squats"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Cable Glute Kickback",
@@ -5343,7 +5397,8 @@ const TM_EXERCISES = [
 "Toe Roll Iso Lunges",
 "Mary Katherine Lunges"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Frog Squats",
@@ -5376,7 +5431,8 @@ const TM_EXERCISES = [
 "Jump Squats",
 "Wall Squats",
 "Goblet Squat"
-]
+],
+"popular": true
 },
 {
 "name": "Front Squats (BB or Goblet)",
@@ -5437,7 +5493,8 @@ const TM_EXERCISES = [
 "Frog Squats",
 "Jump Squats"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Hack Squat",
@@ -5471,7 +5528,8 @@ const TM_EXERCISES = [
 "Cable Hip Abduction",
 "Side Cable Kickback (Abduction)"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Hip Adduction Machine",
@@ -5637,7 +5695,8 @@ const TM_EXERCISES = [
 "Leg Extension (Slow)",
 "45-Degree Back Extension"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Leg Extension (Slow)",
@@ -5666,7 +5725,8 @@ const TM_EXERCISES = [
 "Single-Leg Press",
 "Leg Press (Wide Stance)"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Leg Press (Wide Stance)",
@@ -5697,7 +5757,8 @@ const TM_EXERCISES = [
 "Standing Leg Curl",
 "Nordic Hamstring Curl"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Mary Katherine Lunges",
@@ -5903,7 +5964,8 @@ const TM_EXERCISES = [
 "Standing Leg Curl",
 "Nordic Hamstring Curl"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Side Cable Kickback (Abduction)",
@@ -6069,7 +6131,8 @@ const TM_EXERCISES = [
 "Tibialis Raise",
 "Standing Single-Leg Calf Raise"
 ],
-"uses": 5
+"uses": 5,
+"popular": true
 },
 {
 "name": "Standing Leg Curl",
@@ -6269,7 +6332,8 @@ const TM_EXERCISES = [
 "Hip Flexor Stretch",
 "Figure-4 Glute Stretch"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Child’s Pose Breathing",
@@ -6284,7 +6348,8 @@ const TM_EXERCISES = [
 "alsoIn": [
 "Yoga"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Figure-4 Glute Stretch",
@@ -6304,7 +6369,8 @@ const TM_EXERCISES = [
 "Hamstring Stretch",
 "Hip Flexor Stretch"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Hamstring Stretch",
@@ -6321,7 +6387,8 @@ const TM_EXERCISES = [
 "Hip Flexor Stretch",
 "Figure-4 Glute Stretch"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Hip Flexor Stretch",
@@ -6342,7 +6409,8 @@ const TM_EXERCISES = [
 "Hamstring Stretch",
 "Figure-4 Glute Stretch"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Pigeon Pose",
@@ -6356,7 +6424,8 @@ const TM_EXERCISES = [
 ],
 "alsoIn": [
 "Yoga"
-]
+],
+"popular": true
 },
 {
 "name": "Single-Leg Balance",
@@ -6368,7 +6437,8 @@ const TM_EXERCISES = [
 "alsoIn": [
 "Yoga"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Thoracic Rotations",
@@ -6380,7 +6450,8 @@ const TM_EXERCISES = [
 "alsoIn": [
 "Yoga"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Alternating Shoulder Presses",
@@ -6414,7 +6485,8 @@ const TM_EXERCISES = [
 "Seated Dumbbell Shoulder Press",
 "Pike Presses"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Back Flys",
@@ -6504,7 +6576,8 @@ const TM_EXERCISES = [
 "Dumbbell Lateral Raise",
 "Side-Angle DB Lateral Raise"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Cable Shrugs",
@@ -6575,7 +6648,8 @@ const TM_EXERCISES = [
 "Cable Lateral Raise",
 "Machine Lateral Raise"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Dumbbell Lateral Raise",
@@ -6598,7 +6672,8 @@ const TM_EXERCISES = [
 "Cable Lateral Raise",
 "Machine Lateral Raise"
 ],
-"uses": 3
+"uses": 3,
+"popular": true
 },
 {
 "name": "Dumbbell Rear Delt Fly",
@@ -6620,7 +6695,8 @@ const TM_EXERCISES = [
 "Fly-Row Presses",
 "In & Out Shoulder Flys"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Dumbbell Shoulder Press",
@@ -6654,7 +6730,8 @@ const TM_EXERCISES = [
 "Smith Machine Shrugs",
 "Behind-the-Back Barbell Shrugs"
 ],
-"uses": 1
+"uses": 1,
+"popular": true
 },
 {
 "name": "Face Pulls (Rear Delt Focus)",
@@ -6879,7 +6956,8 @@ const TM_EXERCISES = [
 "Dumbbell Rear Delt Fly",
 "In & Out Shoulder Flys"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Neutral-Grip Shoulder Press",
@@ -6914,7 +6992,8 @@ const TM_EXERCISES = [
 "Deep Swimmer’s Presses",
 "Dumbbell Shoulder Press",
 "Alternating Shoulder Presses"
-]
+],
+"popular": true
 },
 {
 "name": "Pike Presses",
@@ -7184,7 +7263,8 @@ const TM_EXERCISES = [
 "Alternating Shoulder Presses",
 "Pike Presses"
 ],
-"uses": 4
+"uses": 4,
+"popular": true
 },
 {
 "name": "Seated Shoulder Press Machine",
@@ -7534,7 +7614,8 @@ const TM_EXERCISES = [
 "equipment": null,
 "type": "session",
 "muscles": "Flexibility, balance",
-"howTo": "A slower-paced class holding basic poses with focused breathing. A good starting point for beginners. Log the session length."
+"howTo": "A slower-paced class holding basic poses with focused breathing. A good starting point for beginners. Log the session length.",
+"popular": true
 },
 {
 "name": "Integral Yoga",
@@ -7630,7 +7711,8 @@ const TM_EXERCISES = [
 "equipment": null,
 "type": "session",
 "muscles": "Strength, endurance, flexibility",
-"howTo": "A faster, more athletic vinyasa-style class. Expect to sweat, and take a rest pose whenever you need it. Log the session length."
+"howTo": "A faster, more athletic vinyasa-style class. Expect to sweat, and take a rest pose whenever you need it. Log the session length.",
+"popular": true
 },
 {
 "name": "Pranayama (Breathwork)",
@@ -7662,7 +7744,8 @@ const TM_EXERCISES = [
 "equipment": null,
 "type": "session",
 "muscles": "Relaxation, flexibility",
-"howTo": "A few poses held for several minutes each, fully supported by props. The goal is deep relaxation. Log the session length."
+"howTo": "A few poses held for several minutes each, fully supported by props. The goal is deep relaxation. Log the session length.",
+"popular": true
 },
 {
 "name": "Rocket Yoga",
@@ -7718,7 +7801,8 @@ const TM_EXERCISES = [
 "equipment": null,
 "type": "session",
 "muscles": "Flexibility, strength, heart and lungs",
-"howTo": "A flowing class moving from pose to pose in time with your breath. The sequence changes each class. Log the session length."
+"howTo": "A flowing class moving from pose to pose in time with your breath. The sequence changes each class. Log the session length.",
+"popular": true
 },
 {
 "name": "Yin Yoga",
@@ -7726,7 +7810,8 @@ const TM_EXERCISES = [
 "equipment": null,
 "type": "session",
 "muscles": "Flexibility, joints",
-"howTo": "Floor-based poses held for three to five minutes to gently stretch connective tissue. Relax into each pose without forcing. Log the session length."
+"howTo": "Floor-based poses held for three to five minutes to gently stretch connective tissue. Relax into each pose without forcing. Log the session length.",
+"popular": true
 },
 {
 "name": "Yoga Nidra",
@@ -7755,7 +7840,8 @@ const TM_EXERCISES = [
 "YogaX",
 "Yoga X (Full Session)"
 ],
-"uses": 2
+"uses": 2,
+"popular": true
 },
 {
 "name": "Yoga for Back Care",
