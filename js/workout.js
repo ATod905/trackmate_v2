@@ -27,6 +27,9 @@
     return "strength";
   }
 
+  /* Cardio and yoga are always one entry; everything else has its planned sets */
+  function setsOf(it, kind) { return kind === "cardio" ? 1 : Number(it.sets) || 1; }
+
   function isDone(set, kind) {
     if (!set) return false;
     if (kind === "cardio") return set.min > 0;
@@ -68,18 +71,23 @@
   }
 
   /* Totals for the footer: sets done out of total, reps, volume (kg) and cardio minutes. */
+  /* Totals for the footer. Exercises marked Did Not Complete don't count; dumbbells count both hands. */
   function totals(plan, log, kindFor) {
-    const t = { setsTotal: 0, setsDone: 0, reps: 0, volumeKg: 0, minutes: 0 };
+    const t = { setsTotal: 0, setsDone: 0, reps: 0, volumeKg: 0, minutes: 0, supersets: 0, hasStrength: false, hasCardio: false };
     (plan.items || []).forEach((it) => {
       const kind = kindFor(it.exercise);
-      const n = Number(it.sets) || 1;
-      t.setsTotal += n;
+      if (kind === "strength") t.hasStrength = true;
+      if (kind === "cardio") t.hasCardio = true;
       const il = log && log.items[it.id];
+      if (il && il.dnc) return;
+      const n = setsOf(it, kind);
+      const hands = ((il && il.equipment) || it.equipment) === "DB" ? 2 : 1;
+      t.setsTotal += n;
       for (let i = 0; i < n; i++) {
         const s = il && il.sets[i];
         if (!isDone(s, kind)) continue;
         t.setsDone += 1;
-        if (kind === "strength") { t.reps += s.reps; t.volumeKg += (s.kg || 0) * s.reps; }
+        if (kind === "strength") { t.reps += s.reps; t.volumeKg += (s.kg || 0) * s.reps * hands; if (s.ss) t.supersets += 1; }
         if (kind === "cardio") t.minutes += s.min;
       }
     });
@@ -125,7 +133,7 @@
       const plan = lg.plan || planFor(p, w, day);
       const it = (plan.items || []).find((x) => x.exercise === exercise);
       if (!it || !lg.items[it.id]) continue;
-      const sets = (lg.items[it.id].sets || []).slice(0, it.sets);
+      const sets = (lg.items[it.id].sets || []).slice(0, setsOf(it, kind));
       if (sets.some((s) => isDone(s, kind))) return { week: w, sets: sets, equipment: lg.items[it.id].equipment || it.equipment || null };
     }
     return null;
@@ -224,7 +232,7 @@
     if (logs[pid]) delete logs[pid][key(week, day)];
   }
 
-  const api = { seriesInfo, workoutsOf, exercisesLogged, progress, deleteWorkout, key, kindOf, isDone, getLog, ensureLog, itemLog, setSet, hasAnything, totals, elapsedSec, finishDuration, complete, unlock, lastTime, completedCount, lastCompletedAt };
+  const api = { setsOf, seriesInfo, workoutsOf, exercisesLogged, progress, deleteWorkout, key, kindOf, isDone, getLog, ensureLog, itemLog, setSet, hasAnything, totals, elapsedSec, finishDuration, complete, unlock, lastTime, completedCount, lastCompletedAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TMLog = api;
 })(typeof window !== "undefined" ? window : globalThis);

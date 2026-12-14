@@ -479,3 +479,72 @@ html[data-theme="dark"] .rest-bar--done { background: var(--tm-teal-strong); }
 .dnc-card strong { color: var(--tm-danger, #d64545); margin-right: 4px; }
 html[data-theme="dark"] .dnc-card { background: rgba(214, 69, 69, 0.14); }
 a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* ---------- Suggested weights and 1RM test (6.2.0) ---------- */
+.wo-sugg { margin: -2px 0 0; font-size: 13px; line-height: 1.35; color: var(--tm-muted); }
+.rm-card { gap: 10px; }
+.rm-name { margin: 0; font-size: 17px; font-weight: 700; }
+.rm-card .pill-row .pill { font-size: 13px; }
+.rm-result { margin: 0; min-height: 20px; font-size: 14px; font-weight: 600; color: var(--tm-teal); }
+.rm-card .pill-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rm-card .pill-row .pill { font-size: 12.5px; padding-left: 4px; padding-right: 4px; white-space: nowrap; justify-content: center; text-align: center; }
+@media (max-width: 350px) { .rm-card .pill-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- 6.3.0: Did Not Complete, supersets, cardio ---------- */
+.wo-card--dnc { border-color: rgba(224, 82, 82, 0.45); background: var(--tm-danger-soft); }
+.wo-card--dnc .set-row { opacity: 0.55; }
+.ex-dnc { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: -4px; font-size: 14px; font-weight: 700; color: var(--tm-danger); }
+.ex-dnc .text-btn { min-height: 36px; }
+.btn-dnc { color: var(--tm-danger); border-color: rgba(224, 82, 82, 0.5); }
+.set-row--three .set-head-main, .set-row--three .set-main { grid-template-columns: 30px repeat(3, minmax(0, 1fr)); }
+.set-n { position: relative; }
+.ss-tag { display: block; margin-top: 1px; font-size: 9px; font-weight: 800; letter-spacing: .04em; color: var(--tm-teal); }
+.wo-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* ---------- 6.3.0 draft 2: card controls, superset pill, shorter set boxes ---------- */
+.equip-btn { min-width: 66px; justify-content: space-between; }
+.move-btn { background: var(--tm-segment); border-color: transparent; }
+.dnc-btn {
+  flex: none; height: 32px; min-width: 52px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .04em;
+  border: 1.5px solid rgba(224, 82, 82, 0.55); background: transparent; color: var(--tm-danger);
+}
+.dnc-btn[aria-pressed="true"] { background: var(--tm-danger); border-color: var(--tm-danger); color: #fff; }
+.set-v { height: 39px; }
+.set-tick { height: 39px; }
+.set-row--ss, .set-head.set-row--ss { grid-template-columns: minmax(0, 1fr) 38px 48px; }
+.set-head-ss { text-align: center; }
+.set-ss {
+  height: 39px; width: 38px; border-radius: 10px; border: 1.5px solid var(--tm-border); background: var(--tm-card);
+  color: var(--tm-faint); font-size: 11px; font-weight: 800; letter-spacing: .03em; padding: 0;
+}
+.set-ss[aria-pressed="true"] { background: var(--tm-teal-soft); border-color: var(--tm-teal); color: var(--tm-teal); }
+.set-head-main span { white-space: normal; line-height: 1.15; overflow: visible; text-overflow: clip; }
+.set-head { align-items: end; }
+
+/* ---------- 6.3.0 draft 3 ---------- */
+/* DNC: light pink with a dark red outline; on = red with white letters; the card's last-week pill turns red too */
+.dnc-btn { background: #fdeaea; border-color: #b42323; color: #b42323; }
+.dnc-btn[aria-pressed="true"] { background: #d63a3a; border-color: #d63a3a; color: #fff; }
+html[data-theme="dark"] .dnc-btn { background: rgba(214, 58, 58, 0.16); border-color: #f08a8a; color: #f6a5a5; }
+html[data-theme="dark"] .dnc-btn[aria-pressed="true"] { background: #d63a3a; border-color: #d63a3a; color: #fff; }
+.wo-card--dnc .wo-last { background: rgba(214, 58, 58, 0.12); color: #b42323; }
+html[data-theme="dark"] .wo-card--dnc .wo-last { color: #f6a5a5; }
+/* Arrows white and closer together; the pencil light grey */
+.move-btn { background: var(--tm-card); border: 1px solid var(--tm-border); }
+.move-btn + .move-btn { margin-left: -3px; }
+.edit-btn { background: var(--tm-segment); border-color: transparent; }
+/* PREV. / NEXT above the week arrows */
+.wo-nav { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }
+.wo-nav > span { font-size: 10px; font-weight: 800; letter-spacing: .06em; color: var(--tm-muted); }
+/* The top stays in place while scrolling */
+.wo-sticky { position: sticky; top: 0; z-index: 20; margin: 0 -20px; padding: 0 20px 10px; background: var(--tm-bg); box-shadow: 0 8px 12px -10px rgba(15, 23, 42, 0.25); }
+.wo-sticky .header { position: static; }
+.wo-sticky .wo-top { gap: 6px; }
+/* Complete Workout (3/4) beside DNC (1/4); DNC becomes Reset once pressed */
+.wo-finish { display: grid; grid-template-columns: 3fr 1fr; gap: 8px; }
+.wo-finish .btn { width: 100%; }
+.wo-dnc-day { background: #fdeaea; border: 1.5px solid #b42323; color: #b42323; font-weight: 800; letter-spacing: .03em; }
+.wo-dnc-day--on { background: #d63a3a; border-color: #d63a3a; color: #fff; }
+html[data-theme="dark"] .wo-dnc-day { background: rgba(214, 58, 58, 0.16); border-color: #f08a8a; color: #f6a5a5; }
+html[data-theme="dark"] .wo-dnc-day--on { background: #d63a3a; border-color: #d63a3a; color: #fff; }
+.ex-sugg { color: var(--tm-teal); font-weight: 600; }

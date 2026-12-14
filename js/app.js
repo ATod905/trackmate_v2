@@ -13,10 +13,11 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.1.0";
+  const VERSION = "6.3.1";
   const BUILD = "draft 1";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
+  const SG = window.TMSuggest;
   const L = window.TMLog;
   const $app = document.getElementById("app");
   const $overlay = document.getElementById("overlay-root");
@@ -50,6 +51,7 @@
       customExercises: [],
       logs: {},
       lastViewed: null,
+      oneRM: {},             // { bench: { kg, weight, reps, equip, at }, squat, deadlift, ohp, row }
       lastBackupAt: null,
       createdAt: Date.now()
     };
@@ -60,7 +62,8 @@
       profile: Object.assign(d.profile, s.profile),
       settings: Object.assign(d.settings, s.settings),
       picker: Object.assign(d.picker, s.picker),
-      logs: s.logs && typeof s.logs === "object" ? s.logs : {}
+      logs: s.logs && typeof s.logs === "object" ? s.logs : {},
+      oneRM: s.oneRM && typeof s.oneRM === "object" ? s.oneRM : {}
     });
   }
   function load() {
@@ -72,6 +75,9 @@
     }
   }
   let state = load();
+  if ((!state.oneRM || !Object.keys(state.oneRM).length) && state.tm5 && state.tm5.oneRM && state.tm5.oneRM.oneRM) {
+    state.oneRM = window.TMSuggest.fromTm5(state.tm5.oneRM.oneRM, state.tm5.oneRM.oneRMEquip, state.tm5.exportedAt ? Date.parse(state.tm5.exportedAt) : null);
+  }
   function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
@@ -142,11 +148,19 @@
   function fmtDate(ts) {
     return new Date(ts).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   }
+  /* The builder's suggested weight, from the 1RM test (checklist decision) */
+  function builderWeight(it) {
+    if (!state.settings.suggested || kindFor(it.exercise) !== "strength") return null;
+    const eq = it.equipment;
+    if (!eq || eq === "BW" || eq === "BND") return null;
+    const lift = SG.liftFor(it.exercise), rm = lift && state.oneRM[lift];
+    if (!rm || !(rm.kg > 0)) return null;
+    return SG.roundKg(rm.kg * SG.share(M.targetReps(it.reps)) * SG.equipFactor(it.exercise, eq), eq, units() === "imperial");
+  }
   function itemSummary(it) {
     const meta = exMeta(it.exercise);
     if (isCardioType(meta.type)) {
-      const mins = it.durationMin ? it.durationMin + " min" : "Time as you go";
-      return it.sets > 1 ? plural(it.sets, "round") + " · " + mins : mins;
+      return it.durationMin ? it.durationMin + " min" : "Time as you go";
     }
     if (meta.type === "mobility") return plural(it.sets, "set") + " × " + (it.reps || "30") + " sec";
     return plural(it.sets, "set") + " × " + (it.reps || M.DEFAULT_REPS) + (it.reps === "Max" ? "" : " reps");
@@ -273,13 +287,41 @@
     if (!p) return null;
     const week = M.clamp(params.week, 1, p.weekCount), day = M.clamp(params.day, 0, p.dayCount - 1);
     const log = L.getLog(state.logs, p.id, week, day);
-    return { p: p, week: week, day: day, log: log, plan: workoutPlan(p, week, day), frozen: Boolean(log && log.plan), locked: Boolean(log && log.completedAt) };
+    const locked = Boolean(log && log.completedAt);
+    return { p: p, week: week, day: day, log: log, plan: workoutPlan(p, week, day), frozen: Boolean(log && log.plan), locked: locked, dncDay: Boolean(log && log.dnc && !locked) };
   }
   function currentWorkout() { return route.name === "workout" ? workoutCtx(route.params) : null; }
 
   /* The grey guide for a set: the set before it in this workout, otherwise the same set last time. */
+  /* A reused programme's previous run (6.3.0) */
+  function prevRunOf(p) {
+    const src = p && p.reusedFrom && state.programmes[p.reusedFrom];
+    return src ? { p: src, logs: state.logs } : null;
+  }
+  /* Last time for this exercise: earlier weeks of this run, or the end of the previous run */
+  function lastFor(ctx, it, kind) {
+    const last = L.lastTime(ctx.p, state.logs, ctx.week, ctx.day, it.exercise, kind, M.planFor);
+    if (last || ctx.week !== 1) return last;
+    const prev = prevRunOf(ctx.p);
+    if (!prev) return null;
+    const l = L.lastTime(prev.p, state.logs, prev.p.weekCount + 1, ctx.day, it.exercise, kind, M.planFor);
+    return l ? Object.assign(l, { prevRun: true }) : null;
+  }
+  /* Suggested weight for set i (6.2.0 rules), or null */
+  function suggestFor(ctx, it, i, equip) {
+    if (!state.settings.suggested) return null;
+    try {
+      return SG.suggest({ p: ctx.p, logs: state.logs, week: ctx.week, day: ctx.day, item: it, setIndex: i, equip: equip,
+        planFor: M.planFor, kindFor: kindFor, targetReps: M.targetReps, isDone: (x) => L.isDone(x, "strength"),
+        oneRM: state.oneRM, profile: state.profile, imperial: units() === "imperial", prevRun: prevRunOf(ctx.p) });
+    } catch (e) { return null; }
+  }
   function setHint(ctx, it, i, kind, last) {
     const il = ctx.log && ctx.log.items[it.id];
+    if (kind === "strength") {
+      const sg = suggestFor(ctx, it, i, equipOf(ctx, it));
+      if (sg && sg.kg > 0) return { from: "suggest", why: sg.why, s: { kg: sg.kg, reps: M.targetReps(it.reps) } };
+    }
     for (let j = i - 1; j >= 0; j--) { const s = il && il.sets[j]; if (L.isDone(s, kind)) return { from: "prev", s: s }; }
     if (last) {
       if (L.isDone(last.sets[i], kind)) return { from: "last", s: last.sets[i] };
@@ -295,19 +337,24 @@
     }
     if (kind === "timed") return { sec: Number(it.reps) || 30 };
     const target = M.cleanReps(it.reps) || M.DEFAULT_REPS;
-    const reps = /^\d+$/.test(target) ? Number(target) : (hint && hint.from === "prev" ? hint.s.reps : null);
+    const reps = /^\d+$/.test(target) ? Number(target)
+      : hint && hint.from === "prev" ? hint.s.reps
+      : hint && hint.from === "suggest" && target !== "Max" ? M.targetReps(target) : null;
     const kg = hint ? (hint.s.kg == null ? null : hint.s.kg) : null;
     const bodyweight = equip === "BW" || (hint && hint.s.kg == null);
     if (!reps || (kg == null && !bodyweight)) return null;
     return { kg: kg, reps: reps };
   }
+  /* One line: the best set last time (heaviest, then most reps) */
   function lastText(last, kind) {
     const done = last.sets.filter((s) => L.isDone(s, kind));
-    if (kind === "cardio") return done.map((s) => s.min + " min").join(", ");
-    if (kind === "timed") return done.map((s) => s.sec).join(", ") + " sec";
-    const same = done.every((s) => s.kg === done[0].kg);
-    const w = (kg) => kg == null ? "BW" : fmtW(kg) + " " + weightUnit();
-    return same ? w(done[0].kg) + " × " + done.map((s) => s.reps).join(", ") : done.map((s) => (s.kg == null ? "BW" : fmtW(s.kg)) + "×" + s.reps).join(", ") + " " + weightUnit();
+    if (kind === "cardio") {
+      const s = done[0];
+      return [fmtNum(s.min) + " min", s.incline != null ? fmtNum(s.incline) + "% incline" : "", s.intensity ? "effort " + s.intensity : ""].filter(Boolean).join(" · ");
+    }
+    if (kind === "timed") return Math.max.apply(null, done.map((s) => s.sec)) + " sec";
+    const best = done.reduce((b, s) => (!b || (s.kg || 0) > (b.kg || 0) || ((s.kg || 0) === (b.kg || 0) && s.reps > b.reps) ? s : b), null);
+    return (best.kg == null ? "Bodyweight" : fmtW(best.kg) + " " + weightUnit()) + " × " + best.reps + " reps";
   }
 
   function workoutCard(ctx, it, idx) {
@@ -315,12 +362,16 @@
     const kind = L.kindOf(meta);
     const il = ctx.log && ctx.log.items[it.id];
     const equip = (il && il.equipment) || it.equipment || null;
-    const last = L.lastTime(ctx.p, state.logs, ctx.week, ctx.day, it.exercise, kind, M.planFor);
+    const last = lastFor(ctx, it, kind);
     const grey = (v) => '<span class="set-v set-v--grey">' + esc(v) + "</span>";
     const val = (v) => '<span class="set-v">' + esc(v) + "</span>";
     let done = 0;
     let rows = "";
-    for (let i = 0; i < it.sets; i++) {
+    const machine = kind === "cardio" && meta.type === "cardio";      // treadmill, bike, rower: incline too
+    const rowShape = kind === "timed" ? " set-row--one" : machine ? " set-row--three" : kind === "strength" ? " set-row--ss" : "";
+    const exDnc = Boolean(il && il.dnc);
+    const n = L.setsOf(it, kind);
+    for (let i = 0; i < n; i++) {
       const s = il && il.sets[i];
       const isD = L.isDone(s, kind);
       if (isD) done++;
@@ -331,37 +382,70 @@
           (isD ? val(s.reps) : grey(it.reps || M.DEFAULT_REPS));
       } else if (kind === "cardio") {
         cells = (isD ? val(s.min) : grey(it.durationMin || (hint && hint.s.min) || "–")) +
+          (machine ? (isD ? val(s.incline != null ? fmtNum(s.incline) : "–") : grey(hint && hint.s.incline != null ? fmtNum(hint.s.incline) : "–")) : "") +
           (isD ? val(s.intensity || "–") : grey((hint && hint.s.intensity) || "–"));
       } else {
         cells = isD ? val(s.sec) : grey(it.reps || 30);
       }
-      rows += '<div class="set-row' + (isD ? " set-row--done" : "") + (kind === "timed" ? " set-row--one" : "") + '">' +
-        '<button class="set-main" data-act="set" data-id="' + it.id + '" data-i="' + i + '" aria-label="' + (kind === "cardio" ? "Round " : "Set ") + (i + 1) + (isD ? ", logged. Tap to change" : ". Tap to log") + '"><span class="set-n">' + (i + 1) + "</span>" + cells + "</button>" +
+      rows += '<div class="set-row' + (isD ? " set-row--done" : "") + rowShape + '">' +
+        '<button class="set-main" data-act="set" data-id="' + it.id + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + (isD ? ", logged. Tap to change" : ". Tap to log") + '"><span class="set-n">' + (i + 1) + "</span>" + cells + "</button>" +
+        (kind === "strength" ? '<button class="set-ss" data-act="set-ss" data-id="' + it.id + '" data-i="' + i + '" aria-pressed="' + Boolean(s && s.ss) + '" aria-label="Set ' + (i + 1) + ' was a superset">SS</button>' : "") +
         '<button class="set-tick" data-act="set-tick" data-id="' + it.id + '" data-i="' + i + '" aria-pressed="' + isD + '" aria-label="' + (isD ? "Set " + (i + 1) + " done" : "Tick set " + (i + 1) + " done") + '">' + ICON.check + "</button></div>";
     }
-    const unit = weightUnit() + (equip === "DB" ? " per hand" : "");
+    const unit = weightUnit() + (equip === "DB" ? " (per hand)" : "");
+    /* Where the suggestion for the next set comes from */
+    let sgNote = "";
+    if (kind === "strength" && !ctx.locked && !ctx.dncDay && !exDnc && done < n && state.settings.suggested) {
+      const first = (il && il.sets ? il.sets : []).findIndex((x, j) => j < n && !L.isDone(x, kind));
+      const sg = suggestFor(ctx, it, first < 0 ? done : first, equip);
+      if (sg) sgNote = "Suggested " + fmtW(sg.kg) + " " + weightUnit() + (equip === "DB" ? " per hand" : "") + ": " + ({
+        up: "you hit the target last week, so one step up",
+        repeat: "you missed the target last week, so the same weight to try again",
+        recent: "your most recent weight for this exercise",
+        "up-prev": "you hit the target at the end of your last run, so one step up",
+        "repeat-prev": "where your last run finished, to try again",
+        learned: "worked out from your best sets last week",
+        "1rm": "from your 1RM test",
+        profile: "from your profile. A 1RM test makes this more accurate"
+      })[sg.why] + ".";
+    }
     const head = kind === "strength" ? "<span>SET</span><span>" + esc(unit.toUpperCase()) + "</span><span>REPS</span>"
-      : kind === "cardio" ? "<span>" + (it.sets > 1 ? "ROUND" : "#") + "</span><span>MIN</span><span>EFFORT 1-10</span>"
+      : kind === "cardio" ? "<span>#</span><span>MIN</span>" + (machine ? "<span>INCLINE</span><span>EFFORT</span>" : "<span>EFFORT 1-10</span>")
       : "<span>SET</span><span>SECONDS</span>";
     const tag = kind === "strength"
       ? '<button class="equip-tag equip-btn" data-act="wo-equip" data-id="' + it.id + '" aria-label="Equipment: ' + esc(equip ? TM_EQUIPMENT[equip] : "not set") + '. Tap to change">' + (equip ? EQUIP_SHORT[equip] : "Equip") + " " + ICON.down + "</button>"
-      : '<span class="equip-tag">' + (kind === "cardio" ? "Cardio" : "Stretch") + "</span>";
-    return '<section class="card wo-card' + (done === it.sets ? " wo-card--done" : "") + '" id="card-' + it.id + '">' +
+      : '<span class="equip-tag">' + (kind === "cardio" ? (meta.category === "Yoga" ? "Yoga" : meta.type === "session" ? "Session" : "Cardio") : "Stretch") + "</span>";
+    return '<section class="card wo-card' + (exDnc || ctx.dncDay ? " wo-card--dnc" : done === n ? " wo-card--done" : "") + '" id="card-' + it.id + '">' +
       '<h2 class="wo-ex">' + esc(it.exercise) + "</h2>" +
       '<div class="wo-tools">' + tag +
       '<button class="icon-btn" data-act="wo-info" data-id="' + it.id + '" aria-label="How to do ' + esc(it.exercise) + '">' + ICON.info + "</button>" +
-      (ctx.locked ? "" :
+      (ctx.locked || ctx.dncDay ? "" :
         '<span class="spacer"></span>' +
-        '<button class="icon-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="-1" aria-label="Move ' + esc(it.exercise) + ' up"' + (idx === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
-        '<button class="icon-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="1" aria-label="Move ' + esc(it.exercise) + ' down"' + (idx === ctx.plan.items.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
-        '<button class="icon-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
+        '<button class="dnc-btn" data-act="wo-dnc-toggle" data-id="' + it.id + '" aria-pressed="' + exDnc + '" aria-label="Did not complete ' + esc(it.exercise) + '">DNC</button>' +
+        '<span class="spacer"></span>' +
+        '<button class="icon-btn move-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="-1" aria-label="Move ' + esc(it.exercise) + ' up"' + (idx === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
+        '<button class="icon-btn move-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="1" aria-label="Move ' + esc(it.exercise) + ' down"' + (idx === ctx.plan.items.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
+        '<button class="icon-btn edit-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
       "</div>" +
       (it.note ? '<p class="small muted" style="margin:-4px 0 0">' + esc(it.note) + "</p>" : "") +
-      (last ? '<div class="wo-last"><strong>Week ' + last.week + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
-      '<div class="set-head' + (kind === "timed" ? " set-row--one" : "") + '"><span class="set-head-main">' + head + "</span><span></span></div>" +
+      (last ? '<div class="wo-last"><strong>' + (last.prevRun ? "Last run" : last.week === ctx.week - 1 ? "Last week" : "Week " + last.week) + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
+      (sgNote ? '<p class="wo-sugg">' + esc(sgNote) + "</p>" : "") +
+      '<div class="set-head' + rowShape + '"><span class="set-head-main">' + head + "</span>" + (kind === "strength" ? '<span class="set-head-ss">SS</span>' : "") + "<span></span></div>" +
       rows + "</section>";
   }
 
+  /* Footer totals: only what applies to the day */
+  function footerTotals(t, log, wUnit) {
+    const cells = ["<span><b>" + t.setsDone + "/" + t.setsTotal + "</b>" + (t.hasStrength || !t.hasCardio ? "sets" : "rounds") + "</span>"];
+    if (t.hasStrength) {
+      cells.push("<span><b>" + t.reps + "</b>reps</span>");
+      cells.push("<span><b>" + fmtBig(units() === "imperial" ? kgToLb(t.volumeKg) : t.volumeKg) + "</b>vol.</span>");
+    }
+    if (t.hasCardio) cells.push("<span><b>" + Math.floor(t.minutes / 60) + ":" + String(Math.round(t.minutes % 60)).padStart(2, "0") + "</b>cardio</span>");
+    if (t.supersets) cells.push("<span><b>" + t.supersets + "</b>" + (t.supersets === 1 ? "superset" : "supersets") + "</span>");
+    cells.push('<span><b id="wo-timer">' + fmtClock(L.elapsedSec(log, Date.now())) + "</b>time</span>");
+    return '<div class="wo-totals" style="grid-template-columns:repeat(' + cells.length + ', minmax(0, 1fr))">' + cells.join("") + "</div>";
+  }
   function backupBanner() {
     if (!L.completedCount(state.logs)) return "";
     if (state.lastBackupAt && state.lastBackupAt >= L.lastCompletedAt(state.logs)) return "";   // nothing new since the backup
@@ -445,7 +529,8 @@
         '<p class="hint" id="pf-bmi">' + (bmi(pr) ? "BMI " + bmi(pr) + " (a rough guide only)" : "BMI appears once height and weight are in.") + "</p>" +
         "</form>" +
         '<section class="card">' + settingsToggles() + "</section>" +
-        '<button class="btn btn-teal btn-block" data-act="save-profile">Save Profile</button></main>';
+        '<button class="btn btn-teal btn-block" data-act="save-profile">Save Profile</button>' +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="onerm">' + (Object.keys(state.oneRM).length ? "Retest my 1RM" : "Do a 1RM Test") + "</button></main>";
     },
 
     settings() {
@@ -457,6 +542,7 @@
         '<section class="card"><div class="field"><span class="field-label">Units</span><div class="segmented">' + seg("units", "metric", "kg", s.units) + seg("units", "imperial", "lb", s.units) + "</div></div>" +
         settingsToggles(true) + "</section>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">Edit Profile</button>' +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="onerm">' + (Object.keys(state.oneRM).length ? "Retest my 1RM" : "Do a 1RM Test") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="edit-active"' + (p ? "" : " disabled") + ">" + (p ? "Edit Program: " + esc(p.name) : "Edit Program (none in use yet)") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="equipment">Equipment Key</button>' +
         '<p class="section-label">Your data</p>' +
@@ -564,7 +650,9 @@
       const rows = plan.items.map((it, i) => {
         const meta = exMeta(it.exercise);
         return '<button class="ex-row" data-act="item" data-i="' + i + '"><span class="ex-num">' + (i + 1) + "</span>" +
-          '<span class="ex-main"><span class="ex-name">' + esc(it.exercise) + '</span><span class="ex-detail">' + esc(itemSummary(it)) + (it.note ? " · " + esc(it.note) : "") + "</span></span>" +
+          '<span class="ex-main"><span class="ex-name">' + esc(it.exercise) + '</span><span class="ex-detail">' + esc(itemSummary(it)) +
+          (builderWeight(it) ? ' · <span class="ex-sugg">suggested ' + fmtW(builderWeight(it)) + " " + weightUnit() + (it.equipment === "DB" ? " per hand" : "") + "</span>" : "") +
+          (it.note ? " · " + esc(it.note) : "") + "</span></span>" +
           (it.equipment ? '<span class="equip-tag">' + EQUIP_SHORT[it.equipment] + "</span>" : (meta.type === "strength" ? "" : '<span class="equip-tag">' + (isCardioType(meta.type) ? "Cardio" : "Stretch") + "</span>")) +
           "</button>";
       }).join("");
@@ -576,6 +664,8 @@
         (status ? '<p class="hint" style="margin:-4px 0 0">' + esc(status) + (changed && week > 1 ? ' <button class="text-btn" data-act="reset-day" style="padding:0 4px">Go back to the Week 1 plan</button>' : "") + "</p>" : "") +
         '<p class="section-label">' + esc(p.name) + "</p>" +
         (rows || '<p class="muted small" style="margin:0">No exercises yet.</p>') +
+        (state.settings.suggested && !Object.keys(state.oneRM).length && plan.items.some((it) => SG.liftFor(it.exercise) && kindFor(it.exercise) === "strength")
+          ? '<p class="hint" style="margin:0">Do a 1RM test to see a suggested weight for each exercise here. <button class="text-btn" data-act="go" data-to="onerm" style="padding:0 4px">1RM Test</button></p>' : "") +
         '<button class="add-row" data-act="picker">+ Add exercise</button>' +
         (dayLogged ? '<p class="hint" style="margin:0">You\'ve completed this workout, so changes here don\'t alter what you logged.</p>' : "") +
         '<button class="text-btn" style="align-self:flex-start" data-act="open-workout" data-pid="' + p.id + '" data-week="' + week + '" data-day="' + day + '">Open this workout ›</button>' +
@@ -620,6 +710,8 @@
       return '<main class="screen">' + header(true) + '<h1 class="screen-title">' + esc(p.name) + "</h1>" +
         '<p class="screen-subtitle">' + (info.started ? "Started " + esc(fmtDateLong(info.started)) + " · " : "") + plural(info.completed, "workout") + " completed</p>" +
         (rows || '<section class="card"><p class="muted" style="margin:0">No workouts logged in this programme.</p></section>') +
+        (rows ? '<button class="btn btn-teal btn-block" data-act="reuse">Reuse this programme</button>' +
+          '<p class="hint" style="margin:0">Starts a fresh run of the same plan. Week 1 picks up from the weights you finished on.</p>' : "") +
         (rows ? '<button class="btn btn-danger btn-pill btn-block" data-act="hist-del-all">Delete all workouts in this programme</button>' +
           '<p class="hint" style="margin:0">Deleting clears the sets you logged. The programme itself stays in Programs.</p>' : "") +
         "</main>";
@@ -653,6 +745,26 @@
         '<input type="file" id="tm5-file" hidden></main>';
     },
 
+    onerm() {
+      const cards = SG.LIFTS.map((l) => {
+        const r = state.oneRM[l.key];
+        const eq = rmEquip[l.key] || (r && r.equip) || "BB";
+        return '<section class="card rm-card"><div class="card-row"><h2 class="rm-name">' + esc(l.name) + "</h2>" +
+          (r ? '<span class="small muted">Now <strong>' + fmtW(r.kg) + " " + weightUnit() + "</strong>" + (r.at ? " · " + esc(fmtDate(r.at)) : "") + "</span>" : "") + "</div>" +
+          '<div class="pill-row" role="group" aria-label="Equipment used">' + ["BB", "DB", "MCH", "KB"].map((c) =>
+            '<button class="pill" data-act="rm-equip" data-lift="' + l.key + '" data-eq="' + c + '" aria-pressed="' + (eq === c) + '">' + esc(TM_EQUIPMENT[c].replace(" (per hand)", "")) + "</button>").join("") + "</div>" +
+          '<div class="field-row"><label class="field"><span class="field-label" id="rm-wl-' + l.key + '">' + rmWeightLabel(eq) + "</span>" +
+          '<input class="input" id="rm-w-' + l.key + '" data-rm="' + l.key + '" inputmode="decimal" autocomplete="off"></label>' +
+          '<label class="field"><span class="field-label">Reps (3 to 6)</span><input class="input" id="rm-r-' + l.key + '" data-rm="' + l.key + '" inputmode="numeric" autocomplete="off"></label></div>' +
+          '<p class="rm-result" id="rm-out-' + l.key + '" aria-live="polite"></p></section>';
+      }).join("");
+      return '<main class="screen">' + header(true) + '<h1 class="screen-title">1RM Test</h1>' +
+        '<p class="screen-subtitle">This estimates your one-rep max from a safe set, so you never lift a true max. Warm up, then for each lift enter a weight you can lift for 3 to 6 controlled reps. Skip any lift you don\'t do.</p>' +
+        cards +
+        '<button class="btn btn-teal btn-block" data-act="rm-save">Save results</button>' +
+        '<p class="hint" style="margin:0">Your results set your Week 1 weights for related exercises: bench for chest presses and dips, squat for leg presses and lunges, and so on. After that, hitting your target reps moves you up one step each week. With dumbbells, enter one dumbbell: it counts both.</p></main>';
+    },
+
     workout(params) {
       const ctx = workoutCtx(params);
       if (!ctx) return SCREENS.programmes();
@@ -678,29 +790,36 @@
           (nxPlan ? '<button class="btn btn-teal btn-small" data-act="open-workout" data-pid="' + p.id + '" data-week="' + nx.week + '" data-day="' + nx.day + '">Next: Week ' + nx.week + " · Day " + (nx.day + 1) + " ›</button>" : "") + "</section>"
         : "";
       const wUnit = weightUnit();
-      return '<main class="screen screen--workout">' + header(true) +
+      /* The top, down to the progress bar, stays in place while the exercises scroll */
+      return '<main class="screen screen--workout"><div class="wo-sticky">' + header(true) +
         '<div class="wo-top">' +
         '<p class="wo-prog">' + esc(p.name) + "</p>" +
         '<div class="wo-title-row">' +
-        '<button class="icon-btn" data-act="wo-review" data-dir="-1" aria-label="Same day in Week ' + (week - 1) + '"' + (week <= 1 ? " disabled" : "") + ">" + ICON.left + "</button>" +
+        '<div class="wo-nav"><span aria-hidden="true">PREV</span><button class="icon-btn" data-act="wo-review" data-dir="-1" aria-label="Previous week: same day in Week ' + (week - 1) + '"' + (week <= 1 ? " disabled" : "") + ">" + ICON.left + "</button></div>" +
         '<div class="wo-title-box"><p class="wo-kicker">Week ' + week + " · Day " + (day + 1) + '</p><h1 class="wo-title">' + esc(plan.title) + "</h1></div>" +
-        '<button class="icon-btn" data-act="wo-review" data-dir="1" aria-label="Same day in Week ' + (week + 1) + '"' + (week >= p.weekCount ? " disabled" : "") + ">" + ICON.right + "</button></div>" +
+        '<div class="wo-nav"><span aria-hidden="true">NEXT</span><button class="icon-btn" data-act="wo-review" data-dir="1" aria-label="Next week: same day in Week ' + (week + 1) + '"' + (week >= p.weekCount ? " disabled" : "") + ">" + ICON.right + "</button></div></div>" +
         '<div class="wo-progress"><div class="wo-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + t.setsTotal + '" aria-valuenow="' + t.setsDone + '" aria-label="Sets done"><i style="width:' + pct + '%"></i></div><span>' + t.setsDone + " of " + plural(t.setsTotal, "set") + "</span></div>" +
+        "</div></div>" +
+        '<div class="wo-top">' +
         (p.weekCount > 1 ? tabs("Week", p.weekCount, week, "wo-week", weekDone) : "") +
         (p.dayCount > 1 ? tabs("Day", p.dayCount, day, "wo-day", dayDone) : "") +
         "</div>" +
         doneCard +
-        (log && log.dnc && !locked ? '<section class="dnc-card" role="status"><strong>Did not complete</strong> This day was marked Did Not Complete in TrackMate 5, so it\'s skipped when finding your next workout. You can still log it.</section>' : "") +
         (plan.items.length ? '<p class="hint wo-legend">Grey numbers are a guide: tap a set to log it, or tick it to log the grey numbers. Weights in ' + wUnit + ".</p>" : '<section class="card"><p class="muted" style="margin:0">No exercises on this day yet.</p></section>') +
         cards +
-        (locked ? "" :
+        (locked || ctx.dncDay ? "" :
           '<button class="add-row" data-act="wo-add">+ Add an exercise to this day</button>' +
           '<div class="btn-row">' + (frozen ? "" : '<button class="btn btn-outline btn-small" data-act="open-day" data-pid="' + p.id + '" data-week="' + week + '" data-day="' + day + '">Edit plan</button>') +
-          '<button class="btn btn-danger btn-pill btn-small" data-act="wo-reset"' + (L.hasAnything(log) ? "" : " disabled") + ">Reset Day</button></div>") +
-        '<div class="wo-footer"><div id="rest-slot">' + (locked ? "" : restHtml()) + "</div>" +
-        '<div class="wo-totals"><span><b>' + t.setsDone + "/" + t.setsTotal + "</b>sets</span><span><b>" + t.reps + "</b>reps</span><span><b>" + fmtBig(units() === "imperial" ? kgToLb(t.volumeKg) : t.volumeKg) + "</b>" + wUnit + ' volume</span><span><b id="wo-timer">' + fmtClock(L.elapsedSec(log, Date.now())) + "</b>time</span></div>" +
+          '<button class="btn btn-danger btn-pill btn-small" data-act="wo-reset"' + (L.hasAnything(log) ? "" : " disabled") + ">Clear Day</button></div>") +
+        '<div class="wo-footer"><div id="rest-slot">' + (locked || ctx.dncDay ? "" : restHtml()) + "</div>" +
+        footerTotals(t, log, wUnit) +
         (locked ? '<button class="btn btn-outline btn-block" data-act="wo-unlock">Edit Completed Workout</button>'
-                : '<button class="btn btn-teal btn-block" data-act="wo-complete"' + (plan.items.length ? "" : " disabled") + ">Complete Workout</button>") +
+          : '<div class="wo-finish">' +
+            '<button class="btn btn-teal" data-act="wo-complete"' + (plan.items.length && !ctx.dncDay ? "" : " disabled") + ">Complete Workout</button>" +
+            (ctx.dncDay
+              ? '<button class="btn wo-dnc-day wo-dnc-day--on" data-act="wo-undnc-day" aria-label="Retry: open this workout again">Retry</button>'
+              : '<button class="btn wo-dnc-day" data-act="wo-dnc-day"' + (plan.items.length ? "" : " disabled") + ' aria-label="Mark this workout as did not complete">DNC</button>') +
+            "</div>") +
         "</div></main>";
     },
   };
@@ -713,7 +832,7 @@
       '<div class="field"><span class="field-label">Continue to Workouts opens</span><div class="segmented">' + seg("next", "Next unfinished") + seg("resume", "Last one viewed") + "</div></div>" +
       '<div class="field"><span class="field-label">Rest timer after each set</span><div class="segmented seg-rest">' +
       [[0, "Off"], [30, "30 s"], [60, "1 min"], [90, "90 s"], [120, "2 min"], [180, "3 min"]].map(([v, l]) => '<button type="button" data-act="setting" data-key="restSec" data-val="' + v + '" aria-pressed="' + (Number(s.restSec) === v) + '">' + l + "</button>").join("") + "</div></div>" +
-      (inSettings ? '<p class="hint" style="margin:0">Suggested weights return with the 1RM test in version 6.2.0. Your choice is saved now.</p>' : "");
+      (inSettings ? '<p class="hint" style="margin:0">Suggested weights come from last week\'s sets, your 1RM test or your profile. Each exercise says which.</p>' : "");
   }
 
   function render() {
@@ -761,8 +880,11 @@
   function confirmSheet(o) {
     openSheet("<h2>" + esc(o.title) + "</h2>" + (o.body ? '<p class="muted">' + esc(o.body) + "</p>" : "") +
       '<button class="btn ' + (o.danger ? "btn-danger btn-pill" : "btn-teal") + ' btn-block" data-act="sheet-yes">' + esc(o.yes) + "</button>" +
-      '<button class="btn btn-outline btn-block" data-act="sheet-close">' + esc(o.no || "Cancel") + "</button>", {
-      onAct(act) { if (act === "sheet-yes") { closeSheet(); o.onYes(); return true; } }
+      '<button class="btn btn-outline btn-block" data-act="' + (o.onNo ? "sheet-no" : "sheet-close") + '">' + esc(o.no || "Cancel") + "</button>", {
+      onAct(act) {
+        if (act === "sheet-yes") { closeSheet(); o.onYes(); return true; }
+        if (act === "sheet-no") { closeSheet(); o.onNo(); return true; }
+      }
     });
   }
 
@@ -845,8 +967,14 @@
       }
       const viewCat = typedCat || cat;
       viewAll = viewCat === "All";
+      let alts = "";
+      if (mode === "swap" && opts.current && viewCat === "All") {
+        const names = (exMeta(opts.current).alternatives || []).filter((n) => n !== opts.current);
+        const found = names.map((n) => allExercises().find((e) => e.name === n)).filter(Boolean);
+        if (found.length) alts = '<h3 class="pick-head-cat">Suggested alternatives <span class="muted">' + found.length + "</span></h3>" + found.map(row).join("");
+      }
       const groups = viewCat === "All" ? CATEGORIES : [viewCat];
-      return groups.map((c) => {
+      return alts + groups.map((c) => {
         const list = allExercises().filter((e) => (viewCat === "All" ? e.category === c : inCategory(e, c))).sort(byPopularThenName);
         return list.length ? section(c, list, Boolean(typedCat)) : "";
       }).join("") + '<button class="text-btn" data-act="custom-ex">Can\'t find it? Add your own exercise</button>';
@@ -891,6 +1019,7 @@
   function editorPicker(mode, i) {
     return {
       mode: mode,
+      current: mode === "swap" ? edit.plan.items[i].exercise : null,
       addedText: (n) => plural(n, "exercise") + " added to Day " + (edit.day + 1) + ".",
       onPick(name) {
         if (mode === "swap") {
@@ -951,7 +1080,7 @@
     const stepper = (label) => '<div class="switch-row"><span>' + label + '</span><div class="stepper"><button class="icon-btn" data-act="it-sets" data-dir="-1" aria-label="Fewer">' + ICON.minus + '</button><output id="it-sets">' + it.sets + '</output><button class="icon-btn" data-act="it-sets" data-dir="1" aria-label="More">' + ICON.plus + "</button></div></div>";
     openSheet('<div class="card-row"><h2>' + esc(it.exercise) + '</h2><button class="icon-btn" data-act="it-info" aria-label="How to do it">' + ICON.info + "</button></div>" +
       (cardio
-        ? stepper("Rounds") + '<label class="field"><span class="field-label">Minutes</span><input class="input" id="it-min" inputmode="numeric" value="' + (it.durationMin || "") + '"></label>'
+        ? '<label class="field"><span class="field-label">Minutes</span><input class="input" id="it-min" inputmode="numeric" value="' + (it.durationMin || "") + '"></label>'
         : stepper("Sets") + '<label class="field"><span class="field-label">' + (timed ? "Seconds per set" : "Reps") + '</span><input class="input" id="it-reps" ' + (timed ? 'inputmode="numeric"' : "") + ' value="' + esc(it.reps) + '" placeholder="' + (timed ? "30" : "8, or a range like 8-12, or Max") + '"></label>') +
       '<span class="error-text" id="it-err" hidden></span>' +
       (cardio || timed ? "" : '<div class="field"><span class="field-label">Equipment</span><div class="pill-row" id="it-eqs">' + eqPills + "</div></div>") +
@@ -1045,12 +1174,21 @@
     render();
     window.scrollTo(0, y);
   }
+  /* A day or exercise marked Did Not Complete takes no sets until it's undone */
+  function closedToast(ctx, id) {
+    if (ctx.dncDay) { toast("This workout is marked as did not complete. Tap Retry at the bottom to log it."); return true; }
+    const il = ctx.log && ctx.log.items[id];
+    if (il && il.dnc) { toast("This exercise is marked Did not complete. Tap DNC on its card to log it."); return true; }
+    return false;
+  }
   function lockedToast() { toast("This workout is completed. Tap Edit Completed Workout to change it."); }
   function itemOf(ctx, id) { return ctx.plan.items.find((x) => x.id === id) || null; }
   function equipOf(ctx, it) { const il = ctx.log && ctx.log.items[it.id]; return (il && il.equipment) || it.equipment || null; }
 
   function saveSet(ctx, it, i, value) {
     const log = L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day);
+    const before = (log.items[it.id] && log.items[it.id].sets[i]) || null;
+    if (value && before && before.ss) value = Object.assign({}, value, { ss: true });      // keep the superset marker
     L.setSet(log, it.id, i, value, Date.now());
     const il = L.itemLog(log, it.id);
     if (!il.equipment && it.equipment) il.equipment = it.equipment;   // record what was used
@@ -1078,6 +1216,7 @@
     const ctx = currentWorkout();
     if (!ctx) return;
     if (ctx.locked) { lockedToast(); return; }
+    if (closedToast(ctx, id)) return;
     const it = itemOf(ctx, id);
     if (!it) return;
     const meta = exMeta(it.exercise);
@@ -1086,7 +1225,7 @@
     const cur = il && il.sets[i];
     const has = L.isDone(cur, kind);
     const equip = equipOf(ctx, it);
-    const last = L.lastTime(ctx.p, state.logs, ctx.week, ctx.day, it.exercise, kind, M.planFor);
+    const last = lastFor(ctx, it, kind);
     const hint = setHint(ctx, it, i, kind, last);
     let start = has ? cur : quickValue(it, kind, hint, equip);
     if (!start) {                                   // not enough for a full guess: fill in what is known
@@ -1231,7 +1370,7 @@
     openSheet("<h2>" + esc(it.exercise) + "</h2>" +
       '<p class="muted small">' + (ctx.frozen ? "This workout was completed, so changes apply to it only." : "Swaps and set changes ask which weeks they apply to. Removing changes this day only.") + "</p>" +
       '<button class="btn btn-outline btn-block" data-act="wo-swap">Swap exercise</button>' +
-      '<div class="switch-row"><span>' + (kind === "cardio" ? "Rounds" : "Sets") + '</span><div class="stepper"><button class="icon-btn" data-act="wo-sets" data-dir="-1" aria-label="Fewer">' + ICON.minus + '</button><output id="wo-sets">' + sets + '</output><button class="icon-btn" data-act="wo-sets" data-dir="1" aria-label="More">' + ICON.plus + "</button></div></div>" +
+      (kind === "cardio" ? "" : '<div class="switch-row"><span>Sets</span><div class="stepper"><button class="icon-btn" data-act="wo-sets" data-dir="-1" aria-label="Fewer">' + ICON.minus + '</button><output id="wo-sets">' + sets + '</output><button class="icon-btn" data-act="wo-sets" data-dir="1" aria-label="More">' + ICON.plus + "</button></div></div>") +
       '<button class="btn btn-danger btn-pill btn-block" data-act="wo-remove">Remove from this day</button>' +
       '<button class="btn btn-teal btn-block" data-act="wo-opt-done">Done</button>', {
       onAct(act, el) {
@@ -1253,6 +1392,13 @@
           optionsSheet(id);
           return true;
         }
+        if (act === "wo-dnc-ex") {
+          closeSheet();
+          L.itemLog(L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day), id).dnc = true;
+          save(); rerenderKeep();
+          toast(it.exercise + " marked Did not complete");
+          return true;
+        }
         if (act === "wo-remove") {
           const doIt = () => { changeWorkoutDay((plan) => { const j = find(plan); if (j >= 0) plan.items.splice(j, 1); }, false, true); toast(it.exercise + " removed from this day"); };
           if (logged) confirmSheet({ title: "Remove " + it.exercise + "?", body: "The " + plural(logged, "set") + " you logged for it today will be removed too.", yes: "Remove", danger: true, onYes: doIt });
@@ -1262,6 +1408,7 @@
         if (act === "wo-swap") {
           const pick = () => pickerSheet({
             mode: "swap",
+            current: it.exercise,
             onPick(name) {
               const meta = exMeta(name);
               changeWorkoutDay((plan) => {
@@ -1468,7 +1615,7 @@
       r.renamed ? plural(r.renamed, "exercise name") + " updated to match TrackMate 6's exercise list." : "",
       r.newExercises.length ? plural(r.newExercises.length, "exercise") + " added as your own: " + r.newExercises.join(", ") + "." : "",
       r.dncDays ? plural(r.dncDays, "day") + " marked Did Not Complete come across as skipped days." : "",
-      out.oneRM && out.oneRM.oneRM ? "Your 1RM results are kept for the 1RM test (version 6.2.0)." : ""
+      out.oneRM && out.oneRM.oneRM && Object.keys(SG.fromTm5(out.oneRM.oneRM)).length ? "Your 1RM results come across too." : ""
     ].filter(Boolean);
     const skipped = r.skipped.filter((x) => !x.empty);
     openSheet("<h2>Bring this across?</h2>" +
@@ -1500,6 +1647,7 @@
     }
     if (!state.activeId || !state.programmes[state.activeId]) state.activeId = out.activeId || out.programmes[0].id;
     state.tm5 = { importedAt: Date.now(), exportedAt: out.exportedAt, oneRM: out.oneRM };
+    if (!Object.keys(state.oneRM).length && out.oneRM && out.oneRM.oneRM) state.oneRM = SG.fromTm5(out.oneRM.oneRM, out.oneRM.oneRMEquip, out.exportedAt ? Date.parse(out.exportedAt) : Date.now());
     if (!save()) {
       state = load();          // back to what was saved before
       applyTheme(); render();
@@ -1523,6 +1671,54 @@
     reader.readAsText(file);
   }
 
+  /* ================= 1RM test (6.2.0) ================= */
+  /* Offered once only: after setting up a profile or choosing a programme, whichever comes first. */
+  function offerOneRM(title, fromProgramme) {
+    if (state.rmOffered || Object.keys(state.oneRM).length || !state.settings.suggested) return false;
+    state.rmOffered = true;
+    save();
+    confirmSheet({ title: title, body: "Do a 1RM test now? It measures your strength so your weights fit you from the start. It's optional, and you can do it any time from the menu or Settings.",
+      yes: "Do the 1RM test", no: fromProgramme ? "Start workouts" : "Not now", onYes: () => go("onerm"),
+      onNo: fromProgramme ? () => ACTIONS.continue() : () => {} });
+    return true;
+  }
+  const rmEquip = {};
+  function rmWeightLabel(eq) { return eq === "DB" ? "One dumbbell (" + weightUnit() + ")" : "Weight (" + weightUnit() + ")"; }
+  /* Dumbbells: enter one, it counts both (30 kg each = 60 kg), so it compares with a barbell */
+  function rmLoadKg(key, w) {
+    const kg = units() === "imperial" ? lbToKg(w) : w;
+    const eq = rmEquip[key] || (state.oneRM[key] && state.oneRM[key].equip) || "BB";
+    return eq === "DB" ? kg * 2 : kg;
+  }
+  function rmRead(key) {
+    const w = parseNum((document.getElementById("rm-w-" + key) || {}).value), r = parseNum((document.getElementById("rm-r-" + key) || {}).value);
+    return { w: w, r: r };
+  }
+  function rmUpdate(key) {
+    const out = document.getElementById("rm-out-" + key);
+    if (!out) return;
+    const { w, r } = rmRead(key);
+    if (!(w > 0) || !(Number.isInteger(r) && r > 0)) { out.textContent = ""; return; }
+    const kg = rmLoadKg(key, w);
+    out.textContent = "Estimated 1RM: " + fmtW(SG.epley(kg, r)) + " " + weightUnit() + (r > 12 ? " (reps over 12 count as 12)" : r > 6 ? ". A heavier set of 3 to 6 reps is more accurate." : "");
+  }
+  function rmSave() {
+    const now = Date.now();
+    const got = [];
+    for (const l of SG.LIFTS) {
+      const { w, r } = rmRead(l.key);
+      if (w == null && r == null) continue;
+      if (!(w > 0) || !(Number.isInteger(r) && r >= 1 && r <= 30)) { toast(l.name + ": enter the weight and the reps you did."); return; }
+      const kg = rmLoadKg(l.key, w);
+      state.oneRM[l.key] = { kg: Math.round(SG.epley(kg, r) * 10) / 10, weight: kg, reps: r, equip: rmEquip[l.key] || (state.oneRM[l.key] && state.oneRM[l.key].equip) || "BB", at: now };
+      got.push(l.name);
+    }
+    if (!got.length) { toast("Enter a weight and reps for at least one lift."); return; }
+    save();
+    back();
+    toast("1RM saved for " + got.join(", ") + ". Suggested weights now use it.");
+  }
+
   /* ================= Menu ================= */
   function openMenu() {
     const item = (act, label, extra, soon) => '<button class="menu-item" data-act="' + act + '"' + (extra || "") + (soon ? ' aria-disabled="true"' : "") + "><span>" + label + "</span>" + (soon ? "<small>" + soon + "</small>" : "") + "</button>";
@@ -1532,7 +1728,7 @@
       item("menu-go", "Home", ' data-to="home"') +
       item("back-to-workout", "Back to Workout") +
       item("menu-go", "Programs", ' data-to="programmes"') +
-      item("menu-soon", "1RM Test", ' data-msg="The 1RM test returns in version 6.2.0."', "6.2.0") +
+      item("menu-go", "1RM Test", ' data-to="onerm"') +
       item("menu-go", "Past Workouts", ' data-to="history"') +
       item("menu-go", "Equipment Key", ' data-to="equipment"') +
       item("menu-go", "Profile", ' data-to="profile"') +
@@ -1682,12 +1878,13 @@
       const ctx = currentWorkout();
       if (!ctx) return;
       if (ctx.locked) { lockedToast(); return; }
+      if (closedToast(ctx, el.dataset.id)) return;
       const it = itemOf(ctx, el.dataset.id), i = Number(el.dataset.i);
       if (!it) return;
       const kind = kindFor(it.exercise);
       const il = ctx.log && ctx.log.items[it.id];
       if (L.isDone(il && il.sets[i], kind)) { setSheet(it.id, i); return; }      // already logged: change or clear it in the pop-up
-      const last = L.lastTime(ctx.p, state.logs, ctx.week, ctx.day, it.exercise, kind, M.planFor);
+      const last = lastFor(ctx, it, kind);
       const v = quickValue(it, kind, setHint(ctx, it, i, kind, last), equipOf(ctx, it));
       if (v) saveSet(ctx, it, i, v); else setSheet(it.id, i);
     },
@@ -1704,7 +1901,10 @@
         const log = L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day);
         L.complete(log, ctx.plan, Date.now());
         save(); render(); window.scrollTo(0, 0);
-        toast("Workout complete. Well done!");
+        if (nextUp(ctx.p).finished) {
+          confirmSheet({ title: "Programme finished!", body: "That's every workout in " + ctx.p.name + ". Well done! Would you like to retest your 1RM now?",
+            yes: "Retest my 1RM", no: "Not now", onYes: () => go("onerm") });
+        } else toast("Workout complete. Well done!");
       };
       if (t.setsDone === 0) confirmSheet({ title: "Nothing logged yet", body: "Complete this workout without any sets? It will count as done.", yes: "Complete anyway", onYes: doIt });
       else if (t.setsDone < t.setsTotal) confirmSheet({ title: "Complete the workout?", body: "You've logged " + t.setsDone + " of " + plural(t.setsTotal, "set") + ". The sets you didn't log stay empty.", yes: "Complete Workout", onYes: doIt });
@@ -1717,15 +1917,65 @@
       save(); rerenderKeep();
       toast("Unlocked. Tap Complete Workout when you've finished your changes.");
     },
+    "wo-dnc-toggle": (el) => {
+      const ctx = currentWorkout();
+      if (!ctx || ctx.locked || ctx.dncDay) return;
+      const il = L.itemLog(L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day), el.dataset.id);
+      if (il.dnc) delete il.dnc; else il.dnc = true;
+      save(); rerenderKeep();
+    },
+    "set-ss": (el) => {
+      const ctx = currentWorkout();
+      if (!ctx) return;
+      if (ctx.locked) { lockedToast(); return; }
+      if (closedToast(ctx, el.dataset.id)) return;
+      const il = L.itemLog(L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day), el.dataset.id);
+      const i = Number(el.dataset.i);
+      while (il.sets.length <= i) il.sets.push(null);
+      const cur = il.sets[i];
+      if (cur && cur.ss) { const c = Object.assign({}, cur); delete c.ss; il.sets[i] = Object.keys(c).length ? c : null; }
+      else il.sets[i] = Object.assign({}, cur || {}, { ss: true });
+      save(); rerenderKeep();
+    },
+    "wo-undnc": (el) => {
+      const ctx = currentWorkout();
+      const il = ctx && ctx.log && ctx.log.items[el.dataset.id];
+      if (il) { delete il.dnc; save(); rerenderKeep(); }
+    },
+    "wo-dnc-day": () => {
+      const ctx = currentWorkout();
+      if (!ctx) return;
+      confirmSheet({
+        title: "Did not complete?",
+        body: "Are you sure you want to mark this workout as did not complete? If you do manage to complete it later, simply tap Retry, and then you can add your information.",
+        yes: "Mark as DNC", danger: true,
+        onYes: () => { const lg = L.ensureLog(state.logs, ctx.p.id, ctx.week, ctx.day); lg.dnc = true; lg.dncAt = Date.now(); if (state.rest) state.rest = null; save(); rerenderKeep(); toast("Workout marked as did not complete. Tap Retry if you do it later."); }
+      });
+    },
+    "wo-undnc-day": () => {
+      const ctx = currentWorkout();
+      if (!ctx || !ctx.log) return;
+      delete ctx.log.dnc; delete ctx.log.dncAt; delete ctx.log.dncFrom;
+      save(); rerenderKeep();
+      toast("Workout open again. Log it as normal.");
+    },
     "wo-reset": () => {
       const ctx = currentWorkout();
       if (!ctx) return;
       confirmSheet({
-        title: "Reset Week " + ctx.week + " · Day " + (ctx.day + 1) + "?", body: "This clears everything you logged for this day. It can't be undone.", yes: "Reset Day", danger: true,
-        onYes: () => { delete state.logs[ctx.p.id][L.key(ctx.week, ctx.day)]; save(); rerenderKeep(); toast("Day reset"); }
+        title: "Clear Week " + ctx.week + " · Day " + (ctx.day + 1) + "?", body: "This clears every set you logged for this day, its time, and whether it was completed or marked DNC. It can't be undone.", yes: "Clear Day", danger: true,
+        onYes: () => { delete state.logs[ctx.p.id][L.key(ctx.week, ctx.day)]; save(); rerenderKeep(); toast("Day cleared"); }
       });
     },
     backup: () => backupNow(),
+    "rm-equip": (el) => {
+      rmEquip[el.dataset.lift] = el.dataset.eq;
+      rmUpdate(el.dataset.lift);
+      el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b === el));
+      const lbl = document.getElementById("rm-wl-" + el.dataset.lift);
+      if (lbl) lbl.textContent = rmWeightLabel(el.dataset.eq);
+    },
+    "rm-save": () => rmSave(),
     "tm5-file": () => document.getElementById("tm5-file").click(),
     "tm5-handoff": () => { const d = readHandoff(); if (d) previewImport(d); else toast("TrackMate 5's data isn't here any more. Choose the file instead."); },
     "rest-add": () => { if (state.rest) { state.rest.until = Math.max(state.rest.until, Date.now()) + 30000; save(); const s = document.getElementById("rest-slot"); if (s) s.innerHTML = restHtml(); } },
@@ -1738,6 +1988,34 @@
       const p = state.programmes[route.params.pid], w = Number(el.dataset.week), d = Number(el.dataset.day);
       confirmSheet({ title: "Delete Week " + w + " · Day " + (d + 1) + "?", body: "This clears the sets you logged and its completion. It can't be undone.", yes: "Delete workout", danger: true,
         onYes: () => { L.deleteWorkout(state.logs, p.id, w, d); save(); rerenderKeep(); toast("Workout deleted"); } });
+    },
+    reuse: () => {
+      const src = state.programmes[route.params.pid];
+      if (!src) return;
+      const base = src.name.replace(/\s*\((?:\d+|Copy|TrackMate 5)\)\s*$/i, "").trim() || src.name;
+      openSheet("<h2>Reuse " + esc(src.name) + "</h2>" +
+        '<p class="muted small">A fresh run of the same plan. Week 1 picks up from the weights you finished on, and this run\'s workouts stay in Past Workouts.</p>' +
+        '<label class="field"><span class="field-label">Name for the new run</span><input class="input" id="reuse-name" maxlength="60" value="' + esc(uniqueName(base)) + '"></label>' +
+        '<span class="error-text" id="reuse-err" hidden></span>' +
+        '<button class="btn btn-teal btn-block" data-act="reuse-go">Start the new run</button>' +
+        '<button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+        onAct(act) {
+          if (act !== "reuse-go") return;
+          const name = (document.getElementById("reuse-name").value || "").trim();
+          const err = document.getElementById("reuse-err");
+          if (!name) { err.textContent = "Give the new run a name."; err.hidden = false; return true; }
+          if (Object.values(state.programmes).some((p) => p.name.toLowerCase() === name.toLowerCase())) { err.textContent = "You already have a programme called that."; err.hidden = false; return true; }
+          const copy = M.clone(src);
+          copy.id = M.uid("prog"); copy.name = name; copy.createdAt = copy.updatedAt = Date.now();
+          copy.reusedFrom = src.id; delete copy.importedFrom; if (copy.source === "tm5") copy.source = "custom";
+          state.programmes[copy.id] = copy;
+          useProgramme(copy.id);
+          closeSheet();
+          stack.length = 0; route = { name: "home", params: {} }; render(); window.scrollTo(0, 0);
+          toast(name + " started. Week 1 picks up where " + src.name + " finished.");
+          return true;
+        }
+      });
     },
     "hist-del-all": () => {
       const p = state.programmes[route.params.pid];
@@ -1793,8 +2071,8 @@
       state.settings.units = u;
       state.settings.heightUnit = hu;
       save();
-      toast("Profile saved");
       back();
+      if (!offerOneRM("Profile saved")) toast("Profile saved");
     },
     setting: (el) => {
       state.settings[el.dataset.key] = el.dataset.key === "restSec" ? Number(el.dataset.val) : el.dataset.val;
@@ -1819,7 +2097,11 @@
 
     "new-prog": () => newProgrammeSheet(),
     "import-prog": () => document.getElementById("import-file").click(),
-    "use-prog": (el) => { useProgramme(pidOf(el)); render(); toast(state.programmes[pidOf(el)].name + " is now in use"); },
+    "use-prog": (el) => {
+      const pid = pidOf(el);
+      useProgramme(pid); render();
+      if (!offerOneRM(state.programmes[pid].name + " is now in use", true)) toast(state.programmes[pid].name + " is now in use");
+    },
     "open-prog": (el) => go("programme", { pid: pidOf(el) }),
     "move-prog": (el) => {
       programmeList();
@@ -1949,7 +2231,10 @@
     if (el.id === "restore-file" && el.files && el.files[0]) { restoreFile(el.files[0]); el.value = ""; }
     if (el.id === "tm5-file" && el.files && el.files[0]) { readTm5File(el.files[0]); el.value = ""; }
   });
-  document.addEventListener("input", (ev) => { if (ev.target.closest && ev.target.closest("#profile-form")) updateBmi(); });
+  document.addEventListener("input", (ev) => {
+    if (ev.target.closest && ev.target.closest("#profile-form")) updateBmi();
+    if (ev.target.dataset && ev.target.dataset.rm) rmUpdate(ev.target.dataset.rm);
+  });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") { if (document.getElementById("menu")) closeMenu(); else if (sheet) closeSheet(); }
   });

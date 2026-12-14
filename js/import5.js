@@ -99,9 +99,9 @@
       const { name, meta } = nameFor(ex.name, ex);
       const it = M.newItem(name, meta, ex.setCount);
       const kind = L.kindOf(meta);
-      if (kind === "cardio") { it.sets = Math.min(M.MAX_SETS, Math.max(1, ex.setCount || 1)); it.durationMin = minutesFrom(ex) || it.durationMin; }
+      if (kind === "cardio") it.durationMin = minutesFrom(ex) || it.durationMin;
       else it.reps = repsFrom(ex, M.cleanReps) || it.reps;
-      it.sets = M.clamp(ex.setCount || it.sets, 1, M.MAX_SETS);
+      it.sets = kind === "cardio" ? 1 : M.clamp(ex.setCount || it.sets, 1, M.MAX_SETS);      // cardio is one entry
       it.equipment = planEquip(ex, meta);
       it.note = cleanNote(ex.notes);
       return { it: it, kind: kind };
@@ -192,7 +192,13 @@
         d.exercises.forEach((ex, i) => {
           const x = items[i];
           if (!x) return;
-          const sets = (ex.sets || []).map((st) => setFor(st, x.kind));
+          let sets = (ex.sets || []).map((st) => setFor(st, x.kind));
+          if (x.kind === "cardio") {
+            // TrackMate 5 rounds become one entry: minutes added up, incline and effort averaged
+            const got = sets.filter(Boolean);
+            const avg = (k) => { const v = got.map((g) => g[k]).filter((n) => n != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; };
+            sets = [got.length ? { min: got.reduce((a, g) => a + g.min, 0), intensity: avg("intensity") != null ? Math.round(avg("intensity")) : null, incline: avg("incline") } : null];
+          }
           const il = { equipment: chosenEquip(ex) || x.it.equipment || null, sets: sets };
           if (ex.dnc) il.dnc = true;
           if (sets.some(Boolean) || ex.dnc) any = true;
@@ -209,7 +215,7 @@
             : d.endedAt && d.startedAt && d.endedAt > d.startedAt ? Math.round((d.endedAt - d.startedAt) / 1000) : null;
           completed++;
         }
-        if (d.dnc) { log.dnc = true; log.dncAt = d.dncAt || null; report.dncDays++; }
+        if (d.dnc) { log.dnc = true; log.dncAt = d.dncAt || null; log.dncFrom = "tm5"; report.dncDays++; }
         if (any) logged++;
         const t = log.startedAt || log.lastAt;
         if (t && (first == null || t < first)) first = t;
@@ -250,6 +256,12 @@
       suggested: prefs.suggestedWeightsEnabled === true
     };
 
+    // TrackMate 5's "Name (Copy)" series were reuses: link them so Week 1 can pick up from the original
+    programmes.forEach((p) => {
+      const m = /^(.*)\s+\(Copy\)$/.exec(p.importedFrom.series);
+      const src = m && programmes.find((q) => q.importedFrom.series === m[1]);
+      if (src) p.reusedFrom = src.id;
+    });
     report.renamed = renamed.size;
     return {
       programmes: programmes, logs: logs, activeId: activeId, customExercises: Array.from(customs.values()),
