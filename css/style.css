@@ -660,3 +660,36 @@ html[data-theme="dark"] .menu-item + .menu-item { border-top-color: #36404c; }
 html[data-theme="dark"] .menu-icon { stroke: #2aa6ac; }
 html[data-theme="dark"] .menu-pill { background: #2b3644; color: #b9c4cf; }
 html[data-theme="dark"] .menu-pill--done { background: #1d3b2a; color: #8fd6a8; }
+
+/* ---------- 6.4.13 ---------- */
+/* The menu slides in quickly and back out when closed */
+.menu-panel { animation: tm-menu-in .22s cubic-bezier(.2, .8, .2, 1); }
+.menu-backdrop { animation: tm-fade-in .22s ease-out; }
+.menu--closing { pointer-events: none; }
+.menu--closing .menu-panel { animation: tm-menu-out .18s ease-in forwards; }
+.menu--closing .menu-backdrop { animation: tm-fade-out .18s ease-in forwards; }
+@keyframes tm-menu-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes tm-menu-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes tm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tm-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .menu-panel, .menu-backdrop, .menu--closing .menu-panel, .menu--closing .menu-backdrop { animation: none; } }
+/* Column headings stay on one line: "(PER HAND)" and "(EACH SIDE)" are smaller */
+.set-head-main span { white-space: nowrap; }
+.set-head small { font-size: .76em; letter-spacing: .02em; }
+/* Tick boxes: light grey inside, so they read as buttons rather than boxes to type in */
+.set-tick { background: #eef1f4; }
+html[data-theme="dark"] .set-tick { background: #2b3644; }
+/* Past Workouts: one fact per line */
+.hist-meta--lines { display: flex; flex-direction: column; gap: 1px; }
+.hist-line { display: block; }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.title-row .screen-title { margin: 0; }
+.set-head small.hd-short { display: none; }
+@media (max-width: 350px) {
+  .set-head small.hd-long { display: none; }
+  .set-head small.hd-short { display: inline; }
+  .set-head-main, .set-main { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .set-head { letter-spacing: 0; }
+}
+.set-head small { margin-left: .3em; }
+@media (max-width: 350px) { .set-head small { margin-left: 1px; font-size: .7em; } }

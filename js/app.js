@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.4.12";
+  const VERSION = "6.4.13";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -402,7 +402,7 @@
         (kind === "strength" ? '<button class="set-ss" data-act="set-ss" data-id="' + it.id + '" data-i="' + i + '" aria-pressed="' + Boolean(s && s.ss) + '" aria-label="Set ' + (i + 1) + ' was a superset">SS</button>' : "") +
         '<button class="set-tick" data-act="set-tick" data-id="' + it.id + '" data-i="' + i + '" aria-pressed="' + isD + '" aria-label="' + (isD ? "Set " + (i + 1) + " done" : "Tick set " + (i + 1) + " done") + '">' + ICON.check + "</button></div>";
     }
-    const unit = weightUnit() + (equip === "DB" ? " (per hand)" : "");
+    const unit = weightUnit();
     /* Where the suggestion for the next set comes from */
     let sgNote = "";
     if (kind === "strength" && !ctx.locked && !ctx.dncDay && !exDnc && done < n && state.settings.suggested) {
@@ -420,8 +420,10 @@
       })[sg.why] + ".";
     }
     cardInfo[it.id] = { note: it.note || "", sg: sgNote };   // shown in the ⓘ sheet
-    const side = it.perSide ? " (EACH SIDE)" : "";
-    const head = kind === "strength" ? "<span>SET</span><span>" + esc(unit.toUpperCase()) + "</span><span>" + countWord(it).toUpperCase() + side + "</span>"
+    /* The extra words are smaller so each heading stays on one line; very narrow phones get "/HAND" */
+    const side = it.perSide ? "<small>/SIDE</small>" : "";
+    const hand = equip === "DB" ? '<small class="hd-long">(PER HAND)</small><small class="hd-short">/HAND</small>' : "";
+    const head = kind === "strength" ? "<span>SET</span><span>" + esc(unit.toUpperCase()) + hand + "</span><span>" + countWord(it).toUpperCase() + side + "</span>"
       : kind === "cardio" ? "<span>#</span><span>MIN</span>" + (machine ? "<span>INCLINE</span><span>EFFORT</span>" : "<span>EFFORT 1-10</span>")
       : "<span>SET</span><span>SECONDS" + side + "</span>";
     const tag = kind === "strength"
@@ -787,10 +789,9 @@
       const p = state.programmes[hist.pid];
       const rows = series.map(({ p: sp, info }) =>
         '<button class="card hist-series" data-act="open-series" data-pid="' + sp.id + '"><span class="hist-text"><span class="hist-title">' + esc(sp.name) +
-        (sp.id === state.activeId ? ' <span class="badge">Active</span>' : "") + '</span><span class="hist-meta">' +
-        (info.started ? "Started " + esc(fmtDate(info.started)) + " · " : "") + plural(info.completed, "workout") + " completed" +
-        (info.last ? " · last " + esc(fmtDate(info.last)) : "") + "</span></span>" + ICON.right + "</button>").join("");
-      return '<main class="screen">' + header(true) + '<h1 class="screen-title">Past Workouts</h1>' +
+        (sp.id === state.activeId ? ' <span class="badge">Active</span>' : "") + '</span><span class="hist-meta hist-meta--lines">' +
+        seriesLines(info) + "</span></span>" + ICON.right + "</button>").join("");
+      return '<main class="screen">' + header(true) + '<h1 class="screen-title">Past Workouts &amp; Progress</h1>' +
         '<p class="section-label">Progress</p>' + progressCard(p, series) +
         '<p class="section-label">Your programmes</p>' + rows + "</main>";
     },
@@ -807,12 +808,13 @@
           ? esc(fmtDate(x.when)) + (x.durationSec ? " · " + fmtMinutes(x.durationSec) : "") + " · " + plural(x.sets, "set")
           : '<span class="hist-open">In progress</span> · ' + plural(x.sets, "set") + " so far") + "</span></span>" + ICON.right + "</button>" +
         '<button class="icon-btn hist-del" data-act="hist-del" data-week="' + x.week + '" data-day="' + x.day + '" aria-label="Delete Week ' + x.week + " Day " + (x.day + 1) + '">' + ICON.trash + "</button></div>").join("");
-      return '<main class="screen">' + header(true) + '<h1 class="screen-title">' + esc(p.name) + "</h1>" +
-        '<p class="screen-subtitle">' + (info.started ? "Started " + esc(fmtDateLong(info.started)) + " · " : "") + plural(info.completed, "workout") + " completed</p>" +
+      return '<main class="screen">' + header(true) +
+        '<div class="title-row"><h1 class="screen-title">' + esc(p.name) + '</h1><button class="icon-btn edit-btn" data-act="rename-prog" data-pid="' + p.id + '" aria-label="Rename ' + esc(p.name) + '">' + ICON.edit + "</button></div>" +
+        '<p class="screen-subtitle hist-meta--lines">' + seriesLines(info) + "</p>" +
         (rows || '<section class="card"><p class="muted" style="margin:0">No workouts logged in this programme.</p></section>') +
         (rows ? '<button class="btn btn-teal btn-block" data-act="reuse">Reuse this programme</button>' +
           '<p class="hint" style="margin:0">Starts a fresh run of the same plan. Week 1 picks up from the weights you finished on.</p>' : "") +
-        (rows ? '<button class="btn btn-danger btn-pill btn-block" data-act="hist-del-all">Delete all workouts in this programme</button>' +
+        (rows ? '<button class="btn btn-danger btn-block" data-act="hist-del-all">Delete all workouts in this programme</button>' +
           '<p class="hint" style="margin:0">Deleting clears the sets you logged. The programme itself stays in Programs.</p>' : "") +
         "</main>";
     },
@@ -1649,6 +1651,17 @@
     return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
   }
   function fmtDateLong(ts) { return new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+  /* "Monday, 2nd March 2026" */
+  function fmtDay(ts) {
+    const d = new Date(ts), n = d.getDate();
+    const th = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+    return d.toLocaleDateString("en-GB", { weekday: "long" }) + ", " + n + th + " " + d.toLocaleDateString("en-GB", { month: "long" }) + " " + d.getFullYear();
+  }
+  function seriesLines(info) {
+    return (info.started ? '<span class="hist-line">Started ' + esc(fmtDay(info.started)) + "</span>" : "") +
+      '<span class="hist-line">' + plural(info.completed, "workout") + " completed</span>" +
+      (info.last ? '<span class="hist-line">Last session: ' + esc(fmtDay(info.last)) + "</span>" : "");
+  }
   /* Phones: the share sheet (Save to Files, Drive, email). Computers: a normal download. Resolves false if cancelled. */
   async function saveFile(name, text) {
     const blob = new Blob([text], { type: "application/json" });
@@ -1959,6 +1972,7 @@
       '<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">' + MENU_ICON[icon] + "</svg><span>" + label + "</span>" + (tag || "") + "</button>";
     const rmDone = Object.keys(state.oneRM || {}).length > 0;
     const rmTag = rmDone ? '<em class="menu-pill menu-pill--done">Completed</em>' : '<em class="menu-pill">Not done yet</em>';
+    document.querySelectorAll("#menu-closing").forEach((x) => x.remove());
     const el = document.createElement("div");
     el.id = "menu";
     el.innerHTML = '<div class="menu-backdrop" data-act="menu-close"></div><nav class="menu-panel" aria-label="Menu">' +
@@ -1976,7 +1990,16 @@
     const first = el.querySelector(".menu-item");
     if (first) first.focus();
   }
-  function closeMenu() { const m = document.getElementById("menu"); if (m) m.remove(); }
+  /* The menu slides out; tapping away (or choosing something) slides it back */
+  function closeMenu() {
+    const m = document.getElementById("menu");
+    if (!m) return;
+    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still) { m.remove(); return; }
+    m.id = "menu-closing";                 // counts as closed straight away
+    m.classList.add("menu--closing");
+    setTimeout(() => m.remove(), 200);
+  }
 
   /* ================= Actions ================= */
   function pidOf(el) { return el.dataset.pid; }
