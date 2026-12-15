@@ -13,8 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.4.0";
-  const BUILD = "draft 10";
+  const VERSION = "6.4.12";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -600,9 +599,9 @@
         profileNudge + backupBanner() + iosTip() + (fresh && tm5 && tm5.found ? importCard : "") + upnext +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">' + (state.profile.name ? "Edit Profile" : "Setup Profile") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="programmes">Select a Program</button>' +
-        '<button class="btn btn-teal btn-block" data-act="continue">Continue to Workouts</button>' +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="history">Past Workouts &amp; Progress</button>' +
         (fresh && !(tm5 && tm5.found) ? importCard : "") +
-        '<p class="footer-note">Version ' + VERSION + " · " + BUILD + "<br>© 2026 TrackMate. All rights reserved.</p></main>";
+        '<p class="footer-note">Version ' + VERSION + "<br>© 2026 TrackMate. All rights reserved.</p></main>";
     },
 
     profile() {
@@ -656,7 +655,7 @@
         " Restoring replaces what\'s on this phone with the backup.</p></section>" +
         '<button class="btn btn-danger btn-block" data-act="reset-all">Reset All Data</button>' +
         '<input type="file" id="restore-file" hidden><input type="file" id="import-file" hidden>' +
-        '<p class="footer-note">TrackMate ' + VERSION + " · " + BUILD + "</p></main>";
+        '<p class="footer-note">TrackMate ' + VERSION + "</p></main>";
     },
 
     equipment() {
@@ -936,7 +935,7 @@
           q("Does deleting a programme delete my workouts?",
             "<p>Yes: the workouts you logged with that programme go with it. Back up first if you might want them. <strong>Reset All Data</strong> deletes everything.</p>")
         ]) +
-        '<p class="footer-note">TrackMate ' + VERSION + " · " + BUILD + "</p></main>";
+        '<p class="footer-note">TrackMate ' + VERSION + "</p></main>";
     },
 
     preview(params) {
@@ -1028,10 +1027,8 @@
 
   function settingsToggles(inSettings) {
     const s = state.settings;
-    const seg = (val, label) => '<button type="button" data-act="setting" data-key="continueMode" data-val="' + val + '" aria-pressed="' + (s.continueMode === val) + '">' + label + "</button>";
     return '<div class="switch-row"><span>Suggested weights</span><label class="switch"><input type="checkbox" data-act="toggle" data-key="suggested"' + (s.suggested ? " checked" : "") + ' aria-label="Suggested weights"><span></span></label></div>' +
       '<div class="switch-row"><span>Dark / Twilight mode</span><label class="switch"><input type="checkbox" data-act="toggle" data-key="theme"' + (s.theme === "dark" ? " checked" : "") + ' aria-label="Dark or Twilight mode"><span></span></label></div>' +
-      '<div class="field"><span class="field-label">Continue to Workouts opens</span><div class="segmented">' + seg("next", "Next unfinished") + seg("resume", "Last one viewed") + "</div></div>" +
       '<div class="field"><span class="field-label">Rest timer after each set</span><div class="segmented seg-rest">' +
       [[0, "Off"], [30, "30 s"], [60, "1 min"], [90, "90 s"], [120, "2 min"], [180, "3 min"]].map(([v, l]) => '<button type="button" data-act="setting" data-key="restSec" data-val="' + v + '" aria-pressed="' + (Number(s.restSec) === v) + '">' + l + "</button>").join("") + "</div></div>" +
       (inSettings ? '<p class="hint" style="margin:0">Suggested weights come from last week\'s sets, your 1RM test or your profile. Each exercise says which.</p>' : "");
@@ -1683,7 +1680,7 @@
     const now = Date.now();
     const copy = M.clone(state);
     copy.lastBackupAt = now;
-    const file = { app: "TrackMate", kind: "backup", version: 1, appVersion: VERSION + " " + BUILD, exportedAt: new Date(now).toISOString(), data: copy };
+    const file = { app: "TrackMate", kind: "backup", version: 1, appVersion: VERSION, exportedAt: new Date(now).toISOString(), data: copy };
     saveFile("TrackMate backup " + localDate(now) + ".json", JSON.stringify(file)).then((ok) => {
       if (!ok) return;
       state.lastBackupAt = now;
@@ -1945,20 +1942,35 @@
   }
 
   /* ================= Menu ================= */
+  /* Menu icons: simple teal line drawings, one per item */
+  const MENU_ICON = {
+    home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
+    play: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.6v6.8l5.6-3.4z"/>',
+    cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+    dumb: '<path d="M6.5 7.5v9M3.5 9.5v5M17.5 7.5v9M20.5 9.5v5M6.5 12h11"/>',
+    chart: '<path d="M4 20h16"/><path d="M5 16l4.2-4.4 3.2 3L19 7.5"/><path d="M15 7.5h4v4"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="M10.9 12.1 19 4M16 7l2.2 2.2M13.8 9.2l1.8 1.8"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6"/><path d="M12 16.9v.1"/>',
+    user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c1.3-3.8 4.2-5.8 7.5-5.8s6.2 2 7.5 5.8"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.2l1.5 2.2 2.6-.7.6 2.6 2.6.9-.8 2.6 2.2 1.5-2.2 1.5.8 2.6-2.6.9-.6 2.6-2.6-.7L12 20.8l-1.5-2.2-2.6.7-.6-2.6-2.6-.9.8-2.6L3.2 12l2.2-1.5-.8-2.6 2.6-.9.6-2.6 2.6.7z"/>'
+  };
   function openMenu() {
-    const item = (act, label, extra, soon) => '<button class="menu-item" data-act="' + act + '"' + (extra || "") + (soon ? ' aria-disabled="true"' : "") + "><span>" + label + "</span>" + (soon ? "<small>" + soon + "</small>" : "") + "</button>";
+    const item = (act, icon, label, extra, tag) => '<button class="menu-item" data-act="' + act + '"' + (extra || "") + ">" +
+      '<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">' + MENU_ICON[icon] + "</svg><span>" + label + "</span>" + (tag || "") + "</button>";
+    const rmDone = Object.keys(state.oneRM || {}).length > 0;
+    const rmTag = rmDone ? '<em class="menu-pill menu-pill--done">Completed</em>' : '<em class="menu-pill">Not done yet</em>';
     const el = document.createElement("div");
     el.id = "menu";
     el.innerHTML = '<div class="menu-backdrop" data-act="menu-close"></div><nav class="menu-panel" aria-label="Menu">' +
-      item("menu-go", "Home", ' data-to="home"') +
-      item("back-to-workout", "Back to Workout") +
-      item("menu-go", "Programs", ' data-to="programmes"') +
-      item("menu-go", "1RM Test", ' data-to="onerm"') +
-      item("menu-go", "Past Workouts", ' data-to="history"') +
-      item("menu-go", "Equipment Key", ' data-to="equipment"') +
-      item("menu-go", "Profile", ' data-to="profile"') +
-      item("menu-go", "Settings", ' data-to="settings"') +
-      item("menu-go", "Help &amp; FAQ", ' data-to="help"') +
+      item("menu-go", "home", "Home", ' data-to="home"') +
+      item("back-to-workout", "play", "Back to Current Workout") +
+      item("menu-go", "cal", "All Workout Programs", ' data-to="programmes"') +
+      item("menu-go", "dumb", "1RM Test", ' data-to="onerm" aria-label="1RM Test, ' + (rmDone ? "completed" : "not done yet") + '"', rmTag) +
+      item("menu-go", "chart", "Past Workouts &amp; Progress", ' data-to="history"') +
+      item("menu-go", "key", "Equipment Key", ' data-to="equipment"') +
+      item("menu-go", "help", "Help &amp; FAQ", ' data-to="help"') +
+      item("menu-go", "user", "Profile", ' data-to="profile"') +
+      item("menu-go", "gear", "Settings", ' data-to="settings"') +
       "</nav>";
     document.body.appendChild(el);
     const first = el.querySelector(".menu-item");
@@ -2092,8 +2104,6 @@
     continue: () => {
       const p = activeProgramme();
       if (!p) { go("programmes"); toast("Pick or build a programme first."); return; }
-      const lv = state.lastViewed;
-      if (state.settings.continueMode === "resume" && lv && lv.pid === p.id && lv.week <= p.weekCount && lv.day < p.dayCount) { go("workout", lv); return; }
       const n = nextUp(p);
       go("workout", { pid: p.id, week: n.week, day: n.day });
     },
@@ -2608,5 +2618,5 @@
     });
   }
   // For tests in a browser: read-only peek at the saved data
-  window.TrackMate = { version: VERSION, build: BUILD, data: () => M.clone(state), go: (n, p) => go(n, p) };
+  window.TrackMate = { version: VERSION, data: () => M.clone(state), go: (n, p) => go(n, p) };
 })();

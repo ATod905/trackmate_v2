@@ -644,3 +644,19 @@ html[data-theme="dark"] .upnext-pill { background: rgba(42, 166, 172, .18); colo
 .upnext-list .upnext-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .upnext-list .upnext-dose { flex: none; white-space: nowrap; color: var(--tm-muted); }
 @media (prefers-reduced-motion: reduce) { .upnext-list { animation: none; } }
+
+/* ---------- 6.4.11: less space under the copyright on Home ---------- */
+.screen--home { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+.screen--home .footer-note { margin: 0; }
+
+/* ---------- 6.4.12: menu with icons, thin lines and the 1RM pill ---------- */
+.menu-item { justify-content: flex-start; gap: 14px; border-radius: 0; padding: 12px 10px; min-height: 50px; }
+.menu-item + .menu-item { border-top: 1px solid #e3e7eb; }
+html[data-theme="dark"] .menu-item + .menu-item { border-top-color: #36404c; }
+.menu-item > span { flex: 1; }
+.menu-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: #1f9aa0; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.menu-pill { font-style: normal; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; background: #eef1f4; color: #55606b; }
+.menu-pill--done { background: #dff3e6; color: #1b6e3a; }
+html[data-theme="dark"] .menu-icon { stroke: #2aa6ac; }
+html[data-theme="dark"] .menu-pill { background: #2b3644; color: #b9c4cf; }
+html[data-theme="dark"] .menu-pill--done { background: #1d3b2a; color: #8fd6a8; }
