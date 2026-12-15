@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.4.14";
+  const VERSION = "6.4.16";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -810,16 +810,17 @@
       }
       if (!hist.pid || !series.some((x) => x.p.id === hist.pid)) { hist.pid = series[0].p.id; hist.ex = null; hist.sel = null; }
       const p = state.programmes[hist.pid];
-      const card = ({ p: sp, info }) =>
-        '<button class="card hist-series" data-act="open-series" data-pid="' + sp.id + '"><span class="hist-text"><span class="hist-title">' + esc(sp.name) +
-        (sp.id === state.activeId ? ' <span class="badge">Active</span>' : "") + '</span><span class="hist-meta hist-meta--lines">' +
+      const card = ({ p: sp, info }, kind, active) =>
+        '<button class="card hist-series hist-series--' + kind + (active ? " hist-series--active" : "") + '" data-act="open-series" data-pid="' + sp.id + '"><span class="hist-text"><span class="hist-title">' + esc(sp.name) +
+        (kind === "going" ? (sp.id === state.activeId ? ' <span class="badge">Active</span>' : ' <span class="badge badge--grey">In progress</span>') : "") +
+        '</span><span class="hist-meta hist-meta--lines">' +
         seriesLines(info) + "</span></span>" + ICON.right + "</button>";
       /* A programme counts as completed once every workout in it is done (or marked did not complete) */
       const done = series.filter((x) => nextUp(x.p).finished), going = series.filter((x) => !nextUp(x.p).finished);
       return '<main class="screen">' + header(true) + '<h1 class="screen-title">Past Workouts &amp; Progress</h1>' +
         '<p class="section-label">Progress</p>' + progressCard(p, series) +
-        (going.length ? '<p class="section-label">In progress</p>' + going.map(card).join("") : "") +
-        (done.length ? '<p class="section-label">Your completed programs</p>' + done.map(card).join("") : "") + "</main>";
+        (going.length ? '<p class="section-label">In progress</p>' + going.map((x) => card(x, "going", x.p.id === state.activeId)).join("") : "") +
+        (done.length ? '<p class="section-label">Your completed programs</p>' + done.map((x) => card(x, "done")).join("") : "") + "</main>";
     },
 
     series(params) {

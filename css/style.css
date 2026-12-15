@@ -706,3 +706,17 @@ html[data-theme="dark"] .set-tick { background: #2b3644; }
 .hist-pick + .hist-pick { margin-top: 8px; }
 html[data-theme="dark"] .hist-pick-btn { background: rgba(42, 166, 172, .18); color: #5cc7cc; }
 .hist-line strong { font-weight: 700; color: var(--tm-text); }
+
+/* ---------- 6.4.15: in progress has a dark teal border; completed is very light teal ---------- */
+.hist-series--going { border: 2px solid #136f78; }
+.hist-series--done { background: #eef8f8; }
+html[data-theme="dark"] .hist-series--going { border-color: #2aa6ac; }
+html[data-theme="dark"] .hist-series--done { background: #1c3236; }
+
+/* ---------- 6.4.16: the active programme has a medium teal border like its bubble; others in progress are grey ---------- */
+.hist-series--going { border: 2px solid var(--tm-border); }
+.hist-series--active { border-color: var(--tm-teal); }
+.badge--grey { background: #eef1f4; color: #55606b; }
+html[data-theme="dark"] .hist-series--going { border-color: var(--tm-border); }
+html[data-theme="dark"] .hist-series--active { border-color: var(--tm-teal); }
+html[data-theme="dark"] .badge--grey { background: #2b3644; color: #b9c4cf; }
