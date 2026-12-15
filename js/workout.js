@@ -87,7 +87,11 @@
         const s = il && il.sets[i];
         if (!isDone(s, kind)) continue;
         t.setsDone += 1;
-        if (kind === "strength") { t.reps += s.reps; t.volumeKg += (s.kg || 0) * s.reps * hands; if (s.ss) t.supersets += 1; }
+        if (kind === "strength") {
+          // steps aren't reps, and a carry's load × steps isn't lifting volume; "each side" is done twice
+          if (it.unit !== "steps") { const sides = it.perSide ? 2 : 1; t.reps += s.reps * sides; t.volumeKg += (s.kg || 0) * s.reps * hands * sides; }
+          if (s.ss) t.supersets += 1;
+        }
         if (kind === "cardio") t.minutes += s.min;
       }
     });

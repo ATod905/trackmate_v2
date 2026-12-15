@@ -14,7 +14,7 @@
   "use strict";
 
   const VERSION = "6.4.0";
-  const BUILD = "draft 7";
+  const BUILD = "draft 10";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -167,9 +167,12 @@
     if (isCardioType(meta.type)) {
       return it.durationMin ? it.durationMin + " min" : "Time as you go";
     }
-    if (meta.type === "mobility") return plural(it.sets, "set") + " × " + (it.reps || "30") + " sec";
-    return plural(it.sets, "set") + " × " + (it.reps || M.DEFAULT_REPS) + (it.reps === "Max" ? "" : " reps");
+    if (meta.type === "mobility") return plural(it.sets, "set") + " × " + (it.reps || "30") + " sec" + sideText(it);
+    return plural(it.sets, "set") + " × " + (it.reps || M.DEFAULT_REPS) + (it.reps === "Max" ? "" : " " + countWord(it)) + sideText(it);
   }
+  /* What a set counts (reps or steps) and whether it's done on each side */
+  function countWord(it) { return it && it.unit === "steps" ? "steps" : "reps"; }
+  function sideText(it) { return it && it.perSide ? " each side" : ""; }
 
   const ICON = {
     menu: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
@@ -354,15 +357,15 @@
     return { kg: kg, reps: reps };
   }
   /* One line: the best set last time (heaviest, then most reps) */
-  function lastText(last, kind) {
+  function lastText(last, kind, it) {
     const done = last.sets.filter((s) => L.isDone(s, kind));
     if (kind === "cardio") {
       const s = done[0];
       return [fmtNum(s.min) + " min", s.incline != null ? fmtNum(s.incline) + "% incline" : "", s.intensity ? "effort " + s.intensity : ""].filter(Boolean).join(" · ");
     }
-    if (kind === "timed") return Math.max.apply(null, done.map((s) => s.sec)) + " sec";
+    if (kind === "timed") return Math.max.apply(null, done.map((s) => s.sec)) + " sec" + sideText(it);
     const best = done.reduce((b, s) => (!b || (s.kg || 0) > (b.kg || 0) || ((s.kg || 0) === (b.kg || 0) && s.reps > b.reps) ? s : b), null);
-    return (best.kg == null ? "Bodyweight" : fmtW(best.kg) + " " + weightUnit()) + " × " + best.reps + " reps";
+    return (best.kg == null ? "Bodyweight" : fmtW(best.kg) + " " + weightUnit()) + " × " + best.reps + " " + countWord(it) + sideText(it);
   }
 
   function workoutCard(ctx, it, idx) {
@@ -418,9 +421,10 @@
       })[sg.why] + ".";
     }
     cardInfo[it.id] = { note: it.note || "", sg: sgNote };   // shown in the ⓘ sheet
-    const head = kind === "strength" ? "<span>SET</span><span>" + esc(unit.toUpperCase()) + "</span><span>REPS</span>"
+    const side = it.perSide ? " (EACH SIDE)" : "";
+    const head = kind === "strength" ? "<span>SET</span><span>" + esc(unit.toUpperCase()) + "</span><span>" + countWord(it).toUpperCase() + side + "</span>"
       : kind === "cardio" ? "<span>#</span><span>MIN</span>" + (machine ? "<span>INCLINE</span><span>EFFORT</span>" : "<span>EFFORT 1-10</span>")
-      : "<span>SET</span><span>SECONDS</span>";
+      : "<span>SET</span><span>SECONDS" + side + "</span>";
     const tag = kind === "strength"
       ? '<button class="equip-tag equip-btn" data-act="wo-equip" data-id="' + it.id + '" aria-label="Equipment: ' + esc(equip ? TM_EQUIPMENT[equip] : "not set") + '. Tap to change">' + (equip ? EQUIP_SHORT[equip] : "Equip") + " " + ICON.down + "</button>"
       : '<span class="equip-tag">' + (kind === "cardio" ? (meta.category === "Yoga" ? "Yoga" : meta.type === "session" ? "Session" : "Cardio") : "Stretch") + "</span>";
@@ -436,7 +440,7 @@
         '<button class="icon-btn move-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="1" aria-label="Move ' + esc(it.exercise) + ' down"' + (idx === ctx.plan.items.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
         '<button class="icon-btn edit-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
       "</div>" +
-      (last ? '<div class="wo-last"><strong>' + (last.prevRun ? (ctx.p.continuesPhase ? "Last phase" : "Last run") : last.week === ctx.week - 1 ? "Last week" : "Week " + last.week) + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
+      (last ? '<div class="wo-last"><strong>' + (last.prevRun ? (ctx.p.continuesPhase ? "Last phase" : "Last run") : last.week === ctx.week - 1 ? "Last week" : "Week " + last.week) + ":</strong> " + esc(lastText(last, kind, it)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
       '<div class="set-head' + rowShape + '"><span class="set-head-main">' + head + "</span>" + (kind === "strength" ? '<span class="set-head-ss">SS</span>' : "") + "<span></span></div>" +
       rows + "</section>";
   }
@@ -562,19 +566,19 @@
         const plan = workoutPlan(p, n.week, n.day);
         const lg = L.getLog(state.logs, p.id, n.week, n.day);
         const started = L.hasAnything(lg) && !(lg && lg.completedAt);
-        const row = (it) => "<div><span>" + esc(it.exercise) + '</span><span class="muted">' + esc(itemSummary(it)) + "</span></div>";
-        const rows = plan.items.slice(0, 3).map(row).join("");
-        const extra = plan.items.length - 3;
-        const more = extra > 0
-          ? (upnextOpen ? '<div class="ex-preview-more">' + plan.items.slice(3).map(row).join("") + "</div>" : "") +
-            '<button class="upnext-more" data-act="upnext-more" aria-expanded="' + upnextOpen + '">' + (upnextOpen ? "Show less" : "+ " + extra + " more") + ICON.down + "</button>"
+        /* No preview rows until asked: a mint pill opens the full list */
+        const count = plan.items.length;
+        const preview = count
+          ? '<button class="upnext-pill" data-act="upnext-more" aria-expanded="' + upnextOpen + '" aria-controls="upnext-list">' +
+            (upnextOpen ? "Hide all exercises" : "Preview all exercises") + ICON.down + "</button>" +
+            (upnextOpen ? '<ol class="upnext-list" id="upnext-list">' + plan.items.map((it) => '<li><div class="upnext-row"><span class="upnext-ex">' + esc(it.exercise) + '</span><span class="upnext-dose">' + esc(itemSummary(it)) + "</span></div></li>").join("") + "</ol>" : "")
           : "";
         upnext = '<section class="card" aria-label="Up next">' +
           '<div><span class="upnext-label">UP NEXT</span><p class="upnext-prog">' + esc(p.name) + " · Week " + n.week + " of " + p.weekCount + "</p></div>" +
           '<div><h2 class="upnext-title">Day ' + (n.day + 1) + " — " + esc(titleParts(plan.title)[0]) + "</h2>" +
-          (titleParts(plan.title)[1] ? '<p class="upnext-sub">' + esc(titleParts(plan.title)[1]) + "</p>" : "") + '<p class="muted small" style="margin:4px 0 0">' +
-          (plan.items.length ? plural(plan.items.length, "exercise") : "No exercises yet") + "</p></div>" +
-          (rows ? '<div class="ex-preview">' + rows + more + "</div>" : "") +
+          (titleParts(plan.title)[1] ? '<p class="upnext-sub">' + esc(titleParts(plan.title)[1]) + "</p>" : "") +
+          (count ? "" : '<p class="muted small" style="margin:4px 0 0">No exercises yet</p>') + "</div>" +
+          preview +
           (n.finished ? '<p class="small" style="margin:0"><strong>Every workout in this programme is done.</strong> Well done!</p>' : "") +
           (plan.items.length
             ? '<button class="btn btn-teal btn-block" data-act="open-workout" data-pid="' + p.id + '" data-week="' + n.week + '" data-day="' + n.day + '">' + (n.finished ? "View last workout" : started ? "Continue workout" : "Start workout") + "</button>"
@@ -1283,7 +1287,11 @@
     openSheet('<div class="card-row"><h2>' + esc(it.exercise) + '</h2><button class="icon-btn" data-act="it-info" aria-label="How to do it">' + ICON.info + "</button></div>" +
       (cardio
         ? '<label class="field"><span class="field-label">Minutes</span><input class="input" id="it-min" inputmode="numeric" value="' + (it.durationMin || "") + '"></label>'
-        : stepper("Sets") + '<label class="field"><span class="field-label">' + (timed ? "Seconds per set" : "Reps") + '</span><input class="input" id="it-reps" ' + (timed ? 'inputmode="numeric"' : "") + ' value="' + esc(it.reps) + '" placeholder="' + (timed ? "30" : "8, or a range like 8-12, or Max") + '"></label>') +
+        : stepper("Sets") +
+          (timed ? "" : '<div class="field"><span class="field-label">Count</span><div class="segmented" id="it-unit">' +
+            '<button data-act="it-unit" data-v="reps" aria-pressed="' + (it.unit !== "steps") + '">Reps</button><button data-act="it-unit" data-v="steps" aria-pressed="' + (it.unit === "steps") + '">Steps</button></div></div>') +
+          '<div class="switch-row"><span>Each side<span class="hint" style="display:block;margin:0">For one leg or arm at a time</span></span><label class="switch"><input type="checkbox" id="it-side"' + (it.perSide ? " checked" : "") + ' aria-label="Each side"><span></span></label></div>' +
+          '<label class="field"><span class="field-label" id="it-reps-label">' + (timed ? "Seconds per set" : it.unit === "steps" ? "Steps" : "Reps") + '</span><input class="input" id="it-reps" ' + (timed ? 'inputmode="numeric"' : "") + ' value="' + esc(it.reps) + '" placeholder="' + (timed ? "30" : "8, or a range like 8-12, or Max") + '"></label>') +
       '<span class="error-text" id="it-err" hidden></span>' +
       (cardio || timed ? "" : '<div class="field"><span class="field-label">Equipment</span><div class="pill-row" id="it-eqs">' + eqPills + "</div></div>") +
       '<label class="field"><span class="field-label">Note (optional)</span><input class="input" id="it-note" maxlength="80" value="' + esc(it.note) + '" placeholder="For example: slow tempo, pause at the bottom"></label>' +
@@ -1295,6 +1303,12 @@
         if (act === "it-sets") {
           it.sets = M.clamp(it.sets + Number(el.dataset.dir), 1, M.MAX_SETS);
           document.getElementById("it-sets").textContent = it.sets;
+          return true;
+        }
+        if (act === "it-unit") {
+          if (el.dataset.v === "steps") it.unit = "steps"; else delete it.unit;
+          document.querySelectorAll("#it-unit button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === (it.unit || "reps")));
+          document.getElementById("it-reps-label").textContent = it.unit === "steps" ? "Steps" : "Reps";
           return true;
         }
         if (act === "it-eq") {
@@ -1315,8 +1329,9 @@
           } else {
             const raw = document.getElementById("it-reps").value;
             const reps = timed ? (/^\d{1,4}$/.test(raw.trim()) && Number(raw) > 0 ? String(Number(raw)) : null) : M.cleanReps(raw);
-            if (!reps) { err.textContent = timed ? "Seconds should be a number, like 30." : "Reps should be a number (8), a range (8-12) or Max."; err.hidden = false; return true; }
+            if (!reps) { err.textContent = timed ? "Seconds should be a number, like 30." : (it.unit === "steps" ? "Steps" : "Reps") + " should be a number (8), a range (8-12) or Max."; err.hidden = false; return true; }
             it.reps = reps;
+            if (document.getElementById("it-side").checked) it.perSide = true; else delete it.perSide;
           }
           it.note = document.getElementById("it-note").value.trim();
           edit.plan.items[i] = it;
@@ -1445,9 +1460,9 @@
     const bodyweight = equip === "BW";
     let fields, sub;
     if (kind === "strength") {
-      sub = "Set " + (i + 1) + " of " + it.sets + " · target " + (it.reps || M.DEFAULT_REPS) + (it.reps === "Max" ? "" : " reps");
+      sub = "Set " + (i + 1) + " of " + it.sets + " · target " + (it.reps || M.DEFAULT_REPS) + (it.reps === "Max" ? "" : " " + countWord(it)) + sideText(it);
       fields = row("ss-w", "Weight (" + weightUnit() + (equip === "DB" ? " per hand" : "") + ")", start.kg == null ? "" : fmtW(start.kg), "decimal", bodyweight ? "BW" : "") +
-        row("ss-r", "Reps", start.reps || "", "numeric", it.reps && it.reps !== "Max" ? it.reps : "") +
+        row("ss-r", (it.unit === "steps" ? "Steps" : "Reps") + (it.perSide ? " each side" : ""), start.reps || "", "numeric", it.reps && it.reps !== "Max" ? it.reps : "") +
         (bodyweight ? '<p class="hint">Bodyweight: leave the weight empty, or enter any extra weight you added.</p>' : "");
     } else if (kind === "cardio") {
       sub = (it.sets > 1 ? "Round " + (i + 1) + " of " + it.sets : "Cardio") + (it.durationMin ? " · planned " + it.durationMin + " min" : "");
@@ -1455,7 +1470,7 @@
         row("ss-int", "Effort (1-10)", start.intensity || "", "numeric", "optional") +
         (meta.type === "cardio" ? row("ss-inc", "Incline (%)", start.incline || "", "decimal", "optional") : "");
     } else {
-      sub = "Set " + (i + 1) + " of " + it.sets + " · hold " + (it.reps || 30) + " sec";
+      sub = "Set " + (i + 1) + " of " + it.sets + " · hold " + (it.reps || 30) + " sec" + sideText(it);
       fields = row("ss-sec", "Seconds", start.sec || "", "numeric", "");
     }
     openSheet("<h2>" + esc(it.exercise) + '</h2><p class="muted small">' + esc(sub) + "</p>" + fields +

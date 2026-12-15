@@ -624,3 +624,23 @@ html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { backgrou
 /* looks 26px tall, but the thumb gets about 40px to aim at */
 .wo-review-bar::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; bottom: -7px; }
 html[data-theme="dark"] .wo-review-bar { background: rgba(42, 166, 172, .16); }
+
+/* ---------- 6.4.0 draft 8: Up next shows no rows until "Preview N exercises" is tapped ---------- */
+.upnext-pill { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; position: relative; min-height: 30px; padding: 0 12px 0 14px;
+  border: 0; border-radius: 999px; background: rgba(31, 154, 160, .12); color: #136f78; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.upnext-pill::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; bottom: -7px; }   /* about 44px to tap */
+.upnext-pill svg { width: 14px; height: 14px; transition: transform .15s; }
+.upnext-pill[aria-expanded="true"] svg { transform: rotate(180deg); }
+.upnext-pill:active { background: rgba(31, 154, 160, .2); }
+html[data-theme="dark"] .upnext-pill { background: rgba(42, 166, 172, .18); color: #5cc7cc; }
+@media (prefers-reduced-motion: reduce) { .upnext-pill svg { transition: none; } }
+.ex-preview-more div span.muted { white-space: nowrap; flex: none; }
+
+/* ---------- 6.4.0 draft 9: full-width pill, numbered list in smaller text ---------- */
+.upnext-pill { display: flex; width: 100%; justify-content: center; align-self: stretch; }
+.upnext-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; animation: tm-drop .15s ease-out; }
+.upnext-list li { display: list-item; padding-left: 2px; }
+.upnext-list li::marker { color: var(--tm-muted); font-variant-numeric: tabular-nums; }
+.upnext-list .upnext-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.upnext-list .upnext-dose { flex: none; white-space: nowrap; color: var(--tm-muted); }
+@media (prefers-reduced-motion: reduce) { .upnext-list { animation: none; } }

@@ -34,6 +34,28 @@
     if (ex.targetReps != null) { const r = cleanReps(String(ex.targetReps)); if (r) return r; }
     return null;
   }
+  /* Sets, unit and sides from the written prescription, for when TrackMate 5 gives no set count:
+     "3 x 12 each side" → 3 sets, per side; "2-3 x 12-15" → 3 sets; "45 sec" → 1 set; "2 x 15 steps" → steps.
+     Distances become steps, because nobody measures metres in a gym: one loaded step is about 0.73 m. */
+  const M_PER_STEP = 0.73;
+  function doseFrom(ex, name) {
+    const p = String(ex.prescription || "").replace(/[–—]/g, "-");
+    const out = { sets: null, unit: "reps", perSide: false, reps: null };
+    const sx = p.match(/^\s*(\d{1,2})(?:\s*-\s*(\d{1,2}))?\s*(?:x|×|sets?\b)/i);
+    if (sx) out.sets = Number(sx[2] || sx[1]);                       // a range of sets: the higher number
+    else if (/\d\s*(?:sec|s\b|reps?\b|steps?\b)/i.test(p)) out.sets = 1;   // "45 sec", "12 reps": one set
+    if (/steps?\b/i.test(p)) out.unit = "steps";
+    const metres = p.match(/(\d{1,3})(?:\s*-\s*(\d{1,3}))?\s*m\b/i);
+    if (metres) {
+      const st = (m) => Math.max(5, Math.round(Number(m) / M_PER_STEP / 5) * 5);
+      out.unit = "steps";
+      out.reps = metres[2] ? st(metres[1]) + "-" + st(metres[2]) : String(st(metres[1]));
+    }
+    const pair = /\+|superset/i.test(name || "");                     // "4 x 15 each" on a superset means each exercise
+    if (/(?:\/|\bper\s+|\beach\s+)(?:side|leg|arm)\b/i.test(p) || (!pair && /\beach\s*$/i.test(p))) out.perSide = true;
+    if (/^\s*\d{1,2}(?:\s*-\s*\d{1,2})?\s*sets?\s*$/i.test(p)) out.noReps = true;   // "2-3 sets": reps not given
+    return out;
+  }
   function minutesFrom(ex) {
     const m = String(ex.prescription || "").match(/(\d{1,3})\s*min/i);
     return m ? Number(m[1]) : null;
@@ -99,9 +121,12 @@
       const { name, meta } = nameFor(ex.name, ex);
       const it = M.newItem(name, meta, ex.setCount);
       const kind = L.kindOf(meta);
+      const dose = doseFrom(ex, ex.name);
       if (kind === "cardio") it.durationMin = minutesFrom(ex) || it.durationMin;
-      else it.reps = repsFrom(ex, M.cleanReps) || it.reps;
-      it.sets = kind === "cardio" ? 1 : M.clamp(ex.setCount || it.sets, 1, M.MAX_SETS);      // cardio is one entry
+      else it.reps = dose.reps || (dose.noReps ? null : repsFrom(ex, M.cleanReps)) || it.reps;
+      it.sets = kind === "cardio" ? 1 : M.clamp(ex.setCount || dose.sets || it.sets, 1, M.MAX_SETS);      // cardio is one entry
+      if (kind === "strength" && dose.unit === "steps") it.unit = "steps";
+      if (kind !== "cardio" && dose.perSide) it.perSide = true;
       it.equipment = planEquip(ex, meta);
       it.note = cleanNote(ex.notes);
       return { it: it, kind: kind };
@@ -312,7 +337,7 @@
       completed: series.reduce((n, s) => n + s.completed, 0) };
   }
 
-  const api = { convert, summary, repsFrom, KG_PER_LB };
+  const api = { convert, summary, repsFrom, doseFrom, KG_PER_LB };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TMImport5 = api;
 })(typeof window !== "undefined" ? window : globalThis);
