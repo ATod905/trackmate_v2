@@ -720,3 +720,8 @@ html[data-theme="dark"] .hist-series--done { background: #1c3236; }
 html[data-theme="dark"] .hist-series--going { border-color: var(--tm-border); }
 html[data-theme="dark"] .hist-series--active { border-color: var(--tm-teal); }
 html[data-theme="dark"] .badge--grey { background: #2b3644; color: #b9c4cf; }
+
+/* ---------- 6.4.17: completed programmes: light teal with a slightly darker teal border ---------- */
+.hist-series--done { border: 1.5px solid #a8d8da; }
+html[data-theme="dark"] .hist-series--done { border-color: #2f5f63; }
+.hist-sort { margin: 2px 0 -2px; }

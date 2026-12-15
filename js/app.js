@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.4.16";
+  const VERSION = "6.4.19";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -827,7 +827,13 @@
       const p = state.programmes[params.pid];
       if (!p) return SCREENS.history();
       const info = L.seriesInfo(p, state.logs);
+      /* Most recent first (as done), or in the programme's own order: Week 1 Day 1, Week 1 Day 2… */
+      const byPlan = state.settings.histSort === "plan";
       const list = L.workoutsOf(p, state.logs, M.planFor, kindFor);
+      if (byPlan) list.sort((a, b) => a.week - b.week || a.day - b.day);
+      const sorter = list.length > 1 ? '<div class="segmented hist-sort" role="group" aria-label="Order of workouts">' +
+        '<button type="button" data-act="setting" data-key="histSort" data-val="recent" aria-pressed="' + !byPlan + '">Most recent</button>' +
+        '<button type="button" data-act="setting" data-key="histSort" data-val="plan" aria-pressed="' + byPlan + '">Program order</button></div>' : "";
       const rows = list.map((x) =>
         '<div class="hist-row"><button class="card hist-series" data-act="open-workout" data-pid="' + p.id + '" data-week="' + x.week + '" data-day="' + x.day + '">' +
         '<span class="hist-text"><span class="hist-title">Week ' + x.week + " · Day " + (x.day + 1) + " — " + esc(x.title) + "</span>" +
@@ -837,10 +843,10 @@
         '<button class="icon-btn hist-del" data-act="hist-del" data-week="' + x.week + '" data-day="' + x.day + '" aria-label="Delete Week ' + x.week + " Day " + (x.day + 1) + '">' + ICON.trash + "</button></div>").join("");
       return '<main class="screen">' + header(true) +
         '<div class="title-row"><h1 class="screen-title">' + esc(p.name) + '</h1><button class="icon-btn edit-btn" data-act="rename-prog" data-pid="' + p.id + '" aria-label="Rename ' + esc(p.name) + '">' + ICON.edit + "</button></div>" +
-        '<p class="screen-subtitle hist-meta--lines">' + seriesLines(info) + "</p>" +
+        (rows ? '<button class="btn btn-teal btn-block" data-act="reuse">Reuse this program</button>' +
+          '<p class="hint reuse-hint" style="margin:-4px 0 0">Starts a fresh run of the same plan.<br>Week 1 picks up from the weights you finished on.</p>' : "") +
+        '<p class="screen-subtitle hist-meta--lines">' + seriesLines(info) + "</p>" + sorter +
         (rows || '<section class="card"><p class="muted" style="margin:0">No workouts logged in this programme.</p></section>') +
-        (rows ? '<button class="btn btn-teal btn-block" data-act="reuse">Reuse this programme</button>' +
-          '<p class="hint" style="margin:0">Starts a fresh run of the same plan. Week 1 picks up from the weights you finished on.</p>' : "") +
         (rows ? '<button class="btn btn-danger btn-block" data-act="hist-del-all">Delete all workouts in this programme</button>' +
           '<p class="hint" style="margin:0">Deleting clears the sets you logged. The programme itself stays in Programs.</p>' : "") +
         "</main>";
@@ -2446,6 +2452,7 @@
       save();
       el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b === el));
       if (el.dataset.key === "units") toast(el.dataset.val === "imperial" ? "Weights now show in pounds" : "Weights now show in kilograms");
+      if (el.dataset.key === "histSort") rerenderKeep();
     },
     toggle: (el) => {
       const key = el.dataset.key;
