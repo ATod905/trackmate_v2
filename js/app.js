@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.4.13";
+  const VERSION = "6.4.14";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -266,6 +266,29 @@
     };
     if (route.name === "day" && name !== "day") leaveGuard(doGo); else doGo();
   }
+  /* Android's back button (and the browser's) used to leave TrackMate. While there is somewhere
+     to go back to inside the app (a screen, an open menu or pop-up), one extra history entry is kept;
+     the back button uses it up and TrackMate goes back a step itself. On Home with nothing open,
+     back leaves the app as usual. */
+  let guarded = false, skipPop = false, guardTimer = null;
+  function needGuard() { return route.name !== "home" || stack.length > 0 || !!sheet || !!document.getElementById("menu"); }
+  function syncGuard() {
+    clearTimeout(guardTimer);
+    guardTimer = setTimeout(() => {                    // after the tap has finished changing things
+      try {
+        if (needGuard() && !guarded) { history.pushState({ tm: 1 }, ""); guarded = true; }
+        else if (!needGuard() && guarded) { guarded = false; skipPop = true; history.back(); }
+      } catch (e) { /* history not available: nothing to do */ }
+    }, 0);
+  }
+  window.addEventListener("popstate", () => {
+    if (skipPop) { skipPop = false; return; }
+    guarded = false;
+    if (document.getElementById("menu")) closeMenu();
+    else if (sheet) closeSheet();
+    else if (route.name !== "home" || stack.length) back();
+    syncGuard();
+  });
   function back() {
     const doBack = () => {
       route = stack.pop() || { name: "home", params: {} };
@@ -647,7 +670,7 @@
         '<button class="btn btn-outline btn-block" data-act="go" data-to="equipment">Equipment Key</button>' +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="help">Help &amp; FAQ</button>' +
         '<p class="section-label">Your data</p>' +
-        '<section class="card"><p class="small" style="margin:0">Everything is saved on this phone only. <strong>Last backup: ' +
+        '<section class="card"><p class="small" style="margin:0">Everything is saved on this phone only.<br><strong>Last backup: ' +
         (state.lastBackupAt ? fmtDate(state.lastBackupAt) + " (" + since(state.lastBackupAt) + ")" : "never") + ".</strong></p>" +
         '<button class="btn btn-teal btn-block" data-act="backup">' + ICON.download + " Back up everything</button>" +
         '<button class="btn btn-outline btn-block" data-act="restore">Restore from a backup</button>' +
@@ -787,13 +810,16 @@
       }
       if (!hist.pid || !series.some((x) => x.p.id === hist.pid)) { hist.pid = series[0].p.id; hist.ex = null; hist.sel = null; }
       const p = state.programmes[hist.pid];
-      const rows = series.map(({ p: sp, info }) =>
+      const card = ({ p: sp, info }) =>
         '<button class="card hist-series" data-act="open-series" data-pid="' + sp.id + '"><span class="hist-text"><span class="hist-title">' + esc(sp.name) +
         (sp.id === state.activeId ? ' <span class="badge">Active</span>' : "") + '</span><span class="hist-meta hist-meta--lines">' +
-        seriesLines(info) + "</span></span>" + ICON.right + "</button>").join("");
+        seriesLines(info) + "</span></span>" + ICON.right + "</button>";
+      /* A programme counts as completed once every workout in it is done (or marked did not complete) */
+      const done = series.filter((x) => nextUp(x.p).finished), going = series.filter((x) => !nextUp(x.p).finished);
       return '<main class="screen">' + header(true) + '<h1 class="screen-title">Past Workouts &amp; Progress</h1>' +
         '<p class="section-label">Progress</p>' + progressCard(p, series) +
-        '<p class="section-label">Your programmes</p>' + rows + "</main>";
+        (going.length ? '<p class="section-label">In progress</p>' + going.map(card).join("") : "") +
+        (done.length ? '<p class="section-label">Your completed programs</p>' + done.map(card).join("") : "") + "</main>";
     },
 
     series(params) {
@@ -1043,6 +1069,7 @@
       const t = document.getElementById("day-title");
       if (t) t.addEventListener("input", () => { edit.plan.title = t.value; markDirty(false); });
     }
+    syncGuard();
   }
 
   function markDirty(redraw) {
@@ -1071,16 +1098,18 @@
       '<span class="sheet-grip" aria-hidden="true"></span>' + html + "</div></div>";
     const first = $overlay.querySelector("[autofocus]") || $overlay.querySelector("button, input");
     if (first && first.hasAttribute("autofocus")) first.focus();
+    syncGuard();
   }
   function closeSheet() {
     const s = sheet;
     sheet = null;
     $overlay.innerHTML = "";
     if (s && s.onClose) s.onClose();
+    syncGuard();
   }
   function confirmSheet(o) {
     openSheet("<h2>" + esc(o.title) + "</h2>" + (o.body ? '<p class="muted">' + esc(o.body) + "</p>" : "") +
-      '<button class="btn ' + (o.danger ? "btn-danger btn-pill" : "btn-teal") + ' btn-block" data-act="sheet-yes">' + esc(o.yes) + "</button>" +
+      '<button class="btn ' + (o.danger ? "btn-danger" : "btn-teal") + ' btn-block" data-act="sheet-yes">' + esc(o.yes) + "</button>" +
       '<button class="btn btn-outline btn-block" data-act="' + (o.onNo ? "sheet-no" : "sheet-close") + '">' + esc(o.no || "Cancel") + "</button>", {
       onAct(act) {
         if (act === "sheet-yes") { closeSheet(); o.onYes(); return true; }
@@ -1658,9 +1687,9 @@
     return d.toLocaleDateString("en-GB", { weekday: "long" }) + ", " + n + th + " " + d.toLocaleDateString("en-GB", { month: "long" }) + " " + d.getFullYear();
   }
   function seriesLines(info) {
-    return (info.started ? '<span class="hist-line">Started ' + esc(fmtDay(info.started)) + "</span>" : "") +
-      '<span class="hist-line">' + plural(info.completed, "workout") + " completed</span>" +
-      (info.last ? '<span class="hist-line">Last session: ' + esc(fmtDay(info.last)) + "</span>" : "");
+    return (info.started ? '<span class="hist-line"><strong>Program started:</strong> ' + esc(fmtDay(info.started)) + "</span>" : "") +
+      '<span class="hist-line"><strong>Completed:</strong> ' + plural(info.completed, "workout") + "</span>" +
+      (info.last ? '<span class="hist-line"><strong>Last session:</strong> ' + esc(fmtDay(info.last)) + "</span>" : "");
   }
   /* Phones: the share sheet (Save to Files, Drive, email). Computers: a normal download. Resolves false if cancelled. */
   async function saveFile(name, text) {
@@ -1749,9 +1778,10 @@
   }
   function progressCard(p, series) {
     const exs = L.exercisesLogged(p, state.logs, M.planFor, kindFor);
-    const pills = series.length > 1
-      ? '<div class="pill-row hist-pills">' + series.map(({ p: sp }) => '<button class="pill" data-act="hist-series" data-pid="' + sp.id + '" aria-pressed="' + (sp.id === p.id) + '">' + esc(sp.name) + "</button>").join("") + "</div>"
-      : "";
+    const picker = (label, act, value, aria) => '<div class="hist-pick"><span class="hist-pick-label">' + label + '</span>' +
+      '<button class="hist-pick-btn" data-act="' + act + '" aria-label="' + esc(aria) + '"><span>' + esc(value) + "</span>" + ICON.down + "</button></div>";
+    const pills = picker("Program", "hist-prog-pick", p.name, "Program: " + p.name + ". Tap to change") +
+      (exs.length ? picker("Exercise", "hist-ex", hist.ex && exs.some((e) => e.name === hist.ex) ? hist.ex : exs[0].name, "Exercise. Tap to change") : "");
     if (!exs.length) return '<section class="card chart-card">' + pills + '<p class="muted small" style="margin:0">Log a weight exercise in ' + esc(p.name) + " to see your progress here.</p></section>";
     if (!hist.ex || !exs.some((e) => e.name === hist.ex)) { hist.ex = exs[0].name; hist.sel = null; }
     const pr = L.progress(p, state.logs, hist.ex, M.planFor);
@@ -1786,13 +1816,27 @@
     const label = (pr.mode === "kg" ? "Heaviest set" : "Most reps") + " of " + hist.ex + " each week: " + pts.map((q) => "Week " + q.week + " " + show(val(q))).join(", ");
 
     return '<section class="card chart-card">' + pills +
-      '<button class="ex-select" data-act="hist-ex" aria-label="Exercise: ' + esc(hist.ex) + '. Tap to change">' + esc(hist.ex) + " " + ICON.down + "</button>" +
       '<div class="ch-head"><span class="ch-big">' + show(val(last)) + '</span><span class="ch-sub">' + esc(sub) + "</span></div>" +
       '<span class="muted small">' + (pr.mode === "kg" ? "Heaviest set each week" : "Most reps in a set each week (bodyweight)") + "</span>" +
       '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '">' + svg + "</svg>" +
       '<p class="ch-readout" aria-live="polite">' + esc(desc(pt)) + "</p>" +
       '<details class="ch-table"><summary>See the numbers</summary><ul>' + pts.map((q) => "<li>" + esc(desc(q)) + "</li>").join("") + "</ul></details>" +
       "</section>";
+  }
+  function programmePickSheet() {
+    const series = Object.values(state.programmes).map((sp) => ({ p: sp, info: L.seriesInfo(sp, state.logs) }))
+      .filter((x) => x.info.active).sort((a, b) => (b.info.touched || 0) - (a.info.touched || 0));
+    openSheet("<h2>Show progress for</h2>" + '<div class="ex-list">' +
+      series.map(({ p: sp, info }) => '<button class="ex-row" data-act="hist-prog-set" data-pid="' + sp.id + '"' + (sp.id === hist.pid ? ' aria-current="true"' : "") +
+        '><span class="ex-main"><span class="ex-name">' + esc(sp.name) + '</span><span class="ex-detail">' + plural(info.completed, "workout") + " completed</span></span></button>").join("") +
+      '</div><button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+      onAct(act, el) {
+        if (act !== "hist-prog-set") return;
+        hist.pid = el.dataset.pid; hist.ex = null; hist.sel = null;
+        closeSheet(); rerenderKeep();
+        return true;
+      }
+    });
   }
   function exercisePickSheet() {
     const p = state.programmes[hist.pid];
@@ -1989,16 +2033,18 @@
     document.body.appendChild(el);
     const first = el.querySelector(".menu-item");
     if (first) first.focus();
+    syncGuard();
   }
   /* The menu slides out; tapping away (or choosing something) slides it back */
   function closeMenu() {
     const m = document.getElementById("menu");
     if (!m) return;
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (still) { m.remove(); return; }
+    if (still) { m.remove(); syncGuard(); return; }
     m.id = "menu-closing";                 // counts as closed straight away
     m.classList.add("menu--closing");
     setTimeout(() => m.remove(), 200);
+    syncGuard();
   }
 
   /* ================= Actions ================= */
@@ -2302,6 +2348,7 @@
     "open-series": (el) => go("series", { pid: pidOf(el) }),
     "hist-series": (el) => { hist.pid = el.dataset.pid; hist.ex = null; hist.sel = null; rerenderKeep(); },
     "hist-ex": () => exercisePickSheet(),
+    "hist-prog-pick": () => programmePickSheet(),
     "hist-point": (el) => { hist.sel = Number(el.dataset.i); rerenderKeep(); },
     "hist-del": (el) => {
       const p = state.programmes[route.params.pid], w = Number(el.dataset.week), d = Number(el.dataset.day);

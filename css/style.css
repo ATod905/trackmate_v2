@@ -693,3 +693,16 @@ html[data-theme="dark"] .set-tick { background: #2b3644; }
 }
 .set-head small { margin-left: .3em; }
 @media (max-width: 350px) { .set-head small { margin-left: 1px; font-size: .7em; } }
+
+/* ---------- 6.4.14: Past Workouts pickers, one line each ---------- */
+.hist-pick { display: flex; align-items: center; gap: 10px; }
+.hist-pick-label { flex: none; width: 64px; font-size: 12.5px; font-weight: 600; color: var(--tm-muted); }
+.hist-pick-btn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; position: relative;
+  min-height: 32px; padding: 0 10px 0 14px; border: 0; border-radius: 999px; background: rgba(31, 154, 160, .12); color: #136f78;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.hist-pick-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-pick-btn svg { width: 14px; height: 14px; flex: none; }
+.hist-pick-btn::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
+.hist-pick + .hist-pick { margin-top: 8px; }
+html[data-theme="dark"] .hist-pick-btn { background: rgba(42, 166, 172, .18); color: #5cc7cc; }
+.hist-line strong { font-weight: 700; color: var(--tm-text); }
