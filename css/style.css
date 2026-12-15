@@ -725,3 +725,13 @@ html[data-theme="dark"] .badge--grey { background: #2b3644; color: #b9c4cf; }
 .hist-series--done { border: 1.5px solid #a8d8da; }
 html[data-theme="dark"] .hist-series--done { border-color: #2f5f63; }
 .hist-sort { margin: 2px 0 -2px; }
+
+/* ---------- 6.4.21: opening a workout slides it up into place ---------- */
+.screen--enter { animation: tm-slide-in-up .26s cubic-bezier(.2, .8, .2, 1); }
+@keyframes tm-slide-in-up { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .screen--enter { animation: none; } }
+
+/* ---------- 6.5.0: Home footer ---------- */
+.footer-version { color: #136f78; font-weight: 600; }
+html[data-theme="dark"] .footer-version { color: #5cc7cc; }
+.footer-copy { font-size: 11px; }

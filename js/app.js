@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.4.19";
+  const VERSION = "6.5.1";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -257,8 +257,10 @@
     edit = null;
     next();
   }
+  let enterAnim = false;          // the next render slides the workout screen up (opening a workout only)
   function go(name, params, opts) {
     const doGo = () => {
+      enterAnim = name === "workout";
       if (!(opts && opts.replace)) stack.push(route);
       route = { name: name, params: params || {} };
       render();
@@ -622,11 +624,12 @@
         '<h1 class="welcome-title">' + (name ? "Welcome back, " + esc(name) + "!" : "Welcome!") + "</h1>" +
         '<p class="welcome-tagline">TrackMate: Your Training Buddy.</p>' +
         profileNudge + backupBanner() + iosTip() + (fresh && tm5 && tm5.found ? importCard : "") + upnext +
-        '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">' + (state.profile.name ? "Edit Profile" : "Setup Profile") + "</button>" +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">' + (state.profile.name ? "Edit Profile &amp; Preferences" : "Set Up Profile &amp; Preferences") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="programmes">Select a Program</button>' +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="history">Past Workouts &amp; Progress</button>' +
         (fresh && !(tm5 && tm5.found) ? importCard : "") +
-        '<p class="footer-note">Version ' + VERSION + "<br>© 2026 TrackMate. All rights reserved.</p></main>";
+        '<p class="footer-note"><span class="footer-version">Version ' + VERSION + '</span><br><span class="footer-copy">© ' +
+        new Date().getFullYear() + " TrackMate. All rights reserved.</span></p></main>";   // the year moves on by itself each 1 January
     },
 
     profile() {
@@ -636,7 +639,7 @@
       const ftin = pr.heightCm ? cmToFtIn(pr.heightCm) : { ft: "", inch: "" };
       const seg = (group, val, label, cur) => '<button type="button" data-act="seg" data-group="' + group + '" data-val="' + val + '" aria-pressed="' + (cur === val) + '">' + label + "</button>";
       return '<main class="screen">' + header(true) +
-        '<h1 class="screen-title">Profile</h1><p class="screen-subtitle">Used for your units and as a starting point for suggested weights. It stays on this phone.</p>' +
+        '<h1 class="screen-title">Profile &amp; Preferences</h1><p class="screen-subtitle">Used for your units and as a starting point for suggested weights. It stays on this phone.</p>' +
         '<form class="card" id="profile-form" novalidate>' +
         '<label class="field"><span class="field-label">Name</span><input id="pf-name" autocomplete="given-name" maxlength="40" value="' + esc(pr.name) + '"></label>' +
         '<div class="field"><span class="field-label">Sex</span><div class="segmented" data-group="sex">' + seg("sex", "male", "Male", pr.sex) + seg("sex", "female", "Female", pr.sex) + "</div></div>" +
@@ -651,7 +654,7 @@
         '<span class="error-text" id="err-weight" hidden></span>' +
         '<p class="hint" id="pf-bmi">' + (bmi(pr) ? "BMI " + bmi(pr) + " (a rough guide only)" : "BMI appears once height and weight are in.") + "</p>" +
         "</form>" +
-        '<section class="card">' + settingsToggles() + "</section>" +
+        '<p class="section-label">Preferences</p><section class="card">' + settingsToggles() + "</section>" +
         '<button class="btn btn-teal btn-block" data-act="save-profile">Save Profile</button>' +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="onerm">' + (Object.keys(state.oneRM).length ? "Retest my 1RM" : "Do a 1RM Test") + "</button></main>";
     },
@@ -664,7 +667,7 @@
         '<h1 class="screen-title">Settings</h1>' +
         '<section class="card"><div class="field"><span class="field-label">Units</span><div class="segmented">' + seg("units", "metric", "kg", s.units) + seg("units", "imperial", "lb", s.units) + "</div></div>" +
         settingsToggles(true) + "</section>" +
-        '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">Edit Profile</button>' +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">Edit Profile &amp; Preferences</button>' +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="onerm">' + (Object.keys(state.oneRM).length ? "Retest my 1RM" : "Do a 1RM Test") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="edit-active"' + (p ? "" : " disabled") + ">" + (p ? "Edit Program: " + esc(p.name) : "Edit Program (none in use yet)") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="equipment">Equipment Key</button>' +
@@ -1072,6 +1075,11 @@
   function render() {
     const fn = SCREENS[route.name] || SCREENS.home;
     $app.innerHTML = fn(route.params);
+    if (enterAnim) {
+      enterAnim = false;
+      const m = $app.querySelector(".screen--workout");
+      if (m) { m.classList.add("screen--enter"); m.addEventListener("animationend", () => m.classList.remove("screen--enter"), { once: true }); }
+    }
     if (route.name === "day") {
       const t = document.getElementById("day-title");
       if (t) t.addEventListener("input", () => { edit.plan.title = t.value; markDirty(false); });
@@ -2034,7 +2042,7 @@
       item("menu-go", "chart", "Past Workouts &amp; Progress", ' data-to="history"') +
       item("menu-go", "key", "Equipment Key", ' data-to="equipment"') +
       item("menu-go", "help", "Help &amp; FAQ", ' data-to="help"') +
-      item("menu-go", "user", "Profile", ' data-to="profile"') +
+      item("menu-go", "user", "Profile &amp; Preferences", ' data-to="profile"') +
       item("menu-go", "gear", "Settings", ' data-to="settings"') +
       "</nav>";
     document.body.appendChild(el);
