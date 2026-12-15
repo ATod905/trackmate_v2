@@ -14,7 +14,7 @@
   "use strict";
 
   const VERSION = "6.4.0";
-  const BUILD = "draft 2";
+  const BUILD = "draft 7";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -282,7 +282,9 @@
   }
 
   /* ================= Workouts ================= */
-  let jumpOpen = false;          // the Week / Day chooser under the title
+  let jumpOpen = false;
+  let upnextOpen = false;
+  const cardInfo = {};           // per exercise on the workout screen: the programme's note and where the suggestion comes from        // Home: the rest of the Up next exercises          // the Week / Day chooser under the title
   /* A finished workout keeps its own frozen copy of the plan; anything else follows the programme. */
   function workoutPlan(p, week, day) {
     const lg = L.getLog(state.logs, p.id, week, day);
@@ -415,6 +417,7 @@
         profile: "from your profile. A 1RM test makes this more accurate"
       })[sg.why] + ".";
     }
+    cardInfo[it.id] = { note: it.note || "", sg: sgNote };   // shown in the ⓘ sheet
     const head = kind === "strength" ? "<span>SET</span><span>" + esc(unit.toUpperCase()) + "</span><span>REPS</span>"
       : kind === "cardio" ? "<span>#</span><span>MIN</span>" + (machine ? "<span>INCLINE</span><span>EFFORT</span>" : "<span>EFFORT 1-10</span>")
       : "<span>SET</span><span>SECONDS</span>";
@@ -433,9 +436,7 @@
         '<button class="icon-btn move-btn" data-act="wo-move-card" data-id="' + it.id + '" data-dir="1" aria-label="Move ' + esc(it.exercise) + ' down"' + (idx === ctx.plan.items.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
         '<button class="icon-btn edit-btn" data-act="wo-options" data-id="' + it.id + '" aria-label="Change ' + esc(it.exercise) + '">' + ICON.edit + "</button>") +
       "</div>" +
-      (it.note ? '<p class="small muted" style="margin:-4px 0 0">' + esc(it.note) + "</p>" : "") +
       (last ? '<div class="wo-last"><strong>' + (last.prevRun ? (ctx.p.continuesPhase ? "Last phase" : "Last run") : last.week === ctx.week - 1 ? "Last week" : "Week " + last.week) + ":</strong> " + esc(lastText(last, kind)) + (kind === "strength" && last.equipment && last.equipment !== equip ? " (" + EQUIP_SHORT[last.equipment] + ")" : "") + "</div>" : "") +
-      (sgNote ? '<p class="wo-sugg">' + esc(sgNote) + "</p>" : "") +
       '<div class="set-head' + rowShape + '"><span class="set-head-main">' + head + "</span>" + (kind === "strength" ? '<span class="set-head-ss">SS</span>' : "") + "<span></span></div>" +
       rows + "</section>";
   }
@@ -460,6 +461,7 @@
     return '<div class="banner"><span style="flex:1"><strong>' + (state.lastBackupAt ? "No backup for " + plural(days, "day") + "." : "No backup yet.") +
       "</strong> Your workouts only live on this phone.</span>" + '<button class="banner-btn" data-act="backup">Back up</button></div>';
   }
+  function isAndroid() { return /Android/i.test(navigator.userAgent); }
   function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
   function isStandalone() { return window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches); }
   function iosTip() {
@@ -560,10 +562,15 @@
         const plan = workoutPlan(p, n.week, n.day);
         const lg = L.getLog(state.logs, p.id, n.week, n.day);
         const started = L.hasAnything(lg) && !(lg && lg.completedAt);
-        const rows = plan.items.slice(0, 3).map((it) => "<div><span>" + esc(it.exercise) + '</span><span class="muted">' + esc(itemSummary(it)) + "</span></div>").join("");
-        const more = plan.items.length > 3 ? '<span class="muted small">+ ' + (plan.items.length - 3) + " more</span>" : "";
+        const row = (it) => "<div><span>" + esc(it.exercise) + '</span><span class="muted">' + esc(itemSummary(it)) + "</span></div>";
+        const rows = plan.items.slice(0, 3).map(row).join("");
+        const extra = plan.items.length - 3;
+        const more = extra > 0
+          ? (upnextOpen ? '<div class="ex-preview-more">' + plan.items.slice(3).map(row).join("") + "</div>" : "") +
+            '<button class="upnext-more" data-act="upnext-more" aria-expanded="' + upnextOpen + '">' + (upnextOpen ? "Show less" : "+ " + extra + " more") + ICON.down + "</button>"
+          : "";
         upnext = '<section class="card" aria-label="Up next">' +
-          '<div class="card-row"><span class="upnext-label">UP NEXT</span><span class="muted small">' + esc(p.name) + " · Week " + n.week + " of " + p.weekCount + "</span></div>" +
+          '<div><span class="upnext-label">UP NEXT</span><p class="upnext-prog">' + esc(p.name) + " · Week " + n.week + " of " + p.weekCount + "</p></div>" +
           '<div><h2 class="upnext-title">Day ' + (n.day + 1) + " — " + esc(titleParts(plan.title)[0]) + "</h2>" +
           (titleParts(plan.title)[1] ? '<p class="upnext-sub">' + esc(titleParts(plan.title)[1]) + "</p>" : "") + '<p class="muted small" style="margin:4px 0 0">' +
           (plan.items.length ? plural(plan.items.length, "exercise") : "No exercises yet") + "</p></div>" +
@@ -633,16 +640,18 @@
         '<button class="btn btn-outline btn-block" data-act="go" data-to="onerm">' + (Object.keys(state.oneRM).length ? "Retest my 1RM" : "Do a 1RM Test") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="edit-active"' + (p ? "" : " disabled") + ">" + (p ? "Edit Program: " + esc(p.name) : "Edit Program (none in use yet)") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="equipment">Equipment Key</button>' +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="help">Help &amp; FAQ</button>' +
         '<p class="section-label">Your data</p>' +
         '<section class="card"><p class="small" style="margin:0">Everything is saved on this phone only. <strong>Last backup: ' +
         (state.lastBackupAt ? fmtDate(state.lastBackupAt) + " (" + since(state.lastBackupAt) + ")" : "never") + ".</strong></p>" +
         '<button class="btn btn-teal btn-block" data-act="backup">' + ICON.download + " Back up everything</button>" +
         '<button class="btn btn-outline btn-block" data-act="restore">Restore from a backup</button>' +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="import5">Bring across from TrackMate 5</button>' +
+        '<button class="btn btn-outline btn-block" data-act="import-prog">Import a programme from a friend</button>' +
         '<p class="hint" style="margin:0">A backup is one file with your profile, settings, programmes and every workout you\'ve logged. ' + (isIOS() ? "Choose <strong>Save to Files</strong> (or iCloud Drive), or email it to yourself." : "It goes into your <strong>Downloads</strong> folder. Copy it to Google Drive or email it to yourself, so it\'s safe if you lose your phone.") +
         " Restoring replaces what\'s on this phone with the backup.</p></section>" +
-        '<button class="btn btn-danger btn-pill btn-block" data-act="reset-all">Reset All Data</button>' +
-        '<input type="file" id="restore-file" hidden>' +
+        '<button class="btn btn-danger btn-block" data-act="reset-all">Reset All Data</button>' +
+        '<input type="file" id="restore-file" hidden><input type="file" id="import-file" hidden>' +
         '<p class="footer-note">TrackMate ' + VERSION + " · " + BUILD + "</p></main>";
     },
 
@@ -675,7 +684,8 @@
         '<button class="btn btn-outline btn-block" data-act="import-prog">Import a programme file</button>' +
         (cards ? '<p class="section-label">Your programmes</p>' + cards : '<section class="card"><p class="muted" style="margin:0">You haven\'t built a programme yet. Tap <strong>Create Your Program</strong> to start.</p></section>') +
         '<p class="section-label">Built-in programmes</p>' + builtinCards() +
-        '<input type="file" id="import-file" accept=".json,application/json" hidden></main>';
+        '<p class="hint" style="margin:0">Got a programme from a friend? Save the file they sent, then tap <strong>Import a programme file</strong> and choose it.</p>' +
+        '<input type="file" id="import-file" hidden></main>';
     },
 
     programme(params) {
@@ -701,7 +711,7 @@
       return '<main class="screen">' + header(true) +
         '<div class="card-row"><h1 class="screen-title">' + esc(p.name) + "</h1>" + (active ? '<span class="badge">In use</span>' : "") + "</div>" +
         '<p class="screen-subtitle">' + fmtWeeksDays(p) + ". Tap any day to edit it.</p>" +
-        '<button class="btn btn-teal btn-block" data-act="start-prog" data-pid="' + p.id + '">' + (Object.values(state.logs[p.id] || {}).some((lg) => lg.completedAt || lg.dnc || L.hasAnything(lg)) ? "Continue programme" : "Start programme") + "</button>" +
+        '<button class="btn btn-teal btn-block" data-act="start-prog" data-pid="' + p.id + '">' + (Object.values(state.logs[p.id] || {}).some((lg) => lg.completedAt || lg.dnc || L.hasAnything(lg)) ? "Continue Programme" : "Start Programme") + "</button>" +
         '<section class="card"><div class="grid-wrap"><div class="week-grid" style="grid-template-columns:' + cols + '">' + grid + "</div></div></section>" +
         '<div class="legend"><span><i style="background:var(--tm-card);border:1.5px solid var(--tm-border)"></i>Week 1 plan</span>' +
         '<span><i style="background:var(--tm-segment)"></i>Same as Week 1</span>' +
@@ -712,8 +722,8 @@
         '<p class="hint" style="margin:0">Up to ' + M.MAX_WEEKS + " weeks and " + M.MAX_DAYS + " days. New weeks follow Week 1.</p></section>" +
         '<div class="btn-row"><button class="btn btn-outline btn-small" data-act="copy-week" data-pid="' + p.id + '"' + (p.weekCount < 2 ? " disabled" : "") + ">Copy a week…</button>" +
         '<button class="btn btn-outline btn-small" data-act="rename-prog" data-pid="' + p.id + '">Rename</button></div>' +
-        '<button class="btn btn-outline btn-block" data-act="export-prog" data-pid="' + p.id + '">' + ICON.download + " Save or send programme</button>" +
-        '<button class="btn btn-danger btn-block" data-act="delete-prog" data-pid="' + p.id + '">Delete programme</button></main>';
+        '<button class="btn btn-outline btn-block" data-act="export-prog" data-pid="' + p.id + '">' + ICON.download + " Save or Send Programme</button>" +
+        '<button class="btn btn-danger btn-block" data-act="delete-prog" data-pid="' + p.id + '">Delete Programme</button></main>';
     },
 
     day(params) {
@@ -852,6 +862,79 @@
         '<p class="hint" style="margin:0">Your results set your Week 1 weights for related exercises: bench for chest presses and dips, squat for leg presses and lunges, and so on. After that, hitting your target reps moves you up one step each week. With dumbbells, enter one dumbbell: it counts both.</p></main>';
     },
 
+    help() {
+      const ios = isIOS(), android = isAndroid();
+      const q = (title, body) => '<details class="faq"><summary>' + title + '</summary><div class="faq-body">' + body + "</div></details>";
+      const group = (label, items) => '<p class="section-label">' + label + '</p><section class="card faq-card">' + items.join("") + "</section>";
+      const kg = state.settings.units === "imperial";
+      return '<main class="screen">' + header(true) +
+        '<h1 class="screen-title">Help &amp; FAQ</h1><p class="screen-subtitle">Tap a question to see the answer.</p>' +
+        group("Getting started", [
+          q("How do I start a programme?",
+            "<p>Open <strong>Programs</strong>. Pick a built-in programme and tap <strong>Use this</strong>, or tap <strong>Open</strong> on one of yours and then <strong>Start Programme</strong>.</p>" +
+            "<p>After that, <strong>Start workout</strong> on the Home screen always takes you to your next workout.</p>"),
+          q("How do I put TrackMate on my home screen?",
+            (ios ? "<p>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. Always open TrackMate from that icon: Safari can clear a website's saved data if you don't visit it for a while, but the Home Screen app keeps it.</p>"
+                 : "<p>In Chrome, tap the <strong>⋮</strong> menu, then <strong>Add to Home screen</strong> (or <strong>Install app</strong>). Open TrackMate from that icon from then on.</p>") +
+            "<p>Once it has opened once, TrackMate works without internet too.</p>"),
+          q("I used TrackMate 5. How do I bring my workouts across?",
+            "<p>Open TrackMate 5 and go to <strong>Settings › Move to TrackMate 6</strong>. It saves a copy of everything and opens TrackMate 6, which shows you what will come across before anything is added. Nothing in TrackMate 5 is changed or deleted.</p>" +
+            "<p>You can also start from here: <strong>Settings › Bring across from TrackMate 5</strong>.</p>")
+        ]) +
+        group("Workouts", [
+          q("How do I change the week or day?",
+            "<p>On a workout, tap <strong>Week 1 · Day 1 ▾</strong> under the title to show every week and day. <strong>PREV</strong> and <strong>NEXT</strong> jump to the same day in the week before or after.</p>"),
+          q("Where do the suggested weights come from?",
+            "<p>The grey numbers are a guide. From Week 2, TrackMate looks at the same set last week: if you got all the reps, it goes up one step; if you didn't, it keeps the same weight.</p>" +
+            "<p>One step is " + (kg ? "5 lb on a barbell, machine or cable, and 2.5 lb on a dumbbell or kettlebell" : "2.5 kg on a barbell, machine or cable, and 1 kg on a dumbbell or kettlebell") + ".</p>" +
+            "<p>Before there's anything to go on, it uses your 1RM test, or your profile if you haven't done one. You can turn <strong>Suggested weights</strong> off in Settings.</p>"),
+          q("What is the 1RM test?",
+            "<p>Your 1RM (one-rep max) is the most you could lift once. You don't lift that: you do a set you can manage for a few reps, and TrackMate works it out. It makes your first suggested weights fit you.</p>" +
+            "<p>Do it from the menu or <strong>Settings</strong>. For dumbbells, enter one dumbbell; TrackMate counts both.</p>"),
+          q("What do DNC, Retry and Clear Day do?",
+            "<p><strong>DNC</strong> means did not complete. Tap it on an exercise to mark just that exercise, or next to Complete Workout to mark the whole day. A marked day turns pink and TrackMate moves you on.</p>" +
+            "<p><strong>Retry</strong> undoes a DNC day so you can log it after all. <strong>Clear Day</strong> wipes what you logged on that day and starts it fresh.</p>"),
+          q("What does SS mean?",
+            "<p>SS is a superset: two exercises done back to back without a rest. Tap <strong>SS</strong> on a set to mark it. The total at the bottom counts your supersets.</p>"),
+          q("Are dumbbell weights per hand?",
+            "<p>Yes. Enter the weight of one dumbbell. Volume (the total weight lifted) counts both hands.</p>"),
+          q("How do I change the rest timer?",
+            "<p>For every workout: <strong>Settings › Rest timer after each set</strong>. Just for today: tap <strong>Edit</strong> on the rest bar while it's counting down.</p>")
+        ]) +
+        group("Programmes and sharing", [
+          q("How do I send a programme to a friend?",
+            "<p>Open <strong>Programs</strong>, tap <strong>Open</strong> on your programme, then <strong>Save or Send Programme</strong>.</p>" +
+            (ios ? "<p>The share sheet opens: pick WhatsApp, Messages, Mail or <strong>Save to Files</strong>.</p>"
+              : android ? "<p>Choose <strong>Send to someone</strong> and pick WhatsApp, email or Messages, or <strong>Save to Downloads</strong> to keep a copy.</p>"
+              : "<p>The file is saved to your Downloads, ready to send.</p>") +
+            "<p>Only the programme is sent, not your workouts or weights.</p>"),
+          q("Someone sent me a programme. How do I add it?",
+            "<p>1. Save the file to your phone." + (ios ? " In WhatsApp or Mail, open it, tap Share, then <strong>Save to Files</strong>." : " Files from WhatsApp or email usually go into Downloads by themselves.") + "</p>" +
+            "<p>2. In TrackMate, go to <strong>Programs › Import a programme file</strong> (or <strong>Settings › Import a programme from a friend</strong>) and choose the file.</p>" +
+            "<p>3. It appears at the top of your programmes. Tap <strong>Open</strong>, then <strong>Start Programme</strong>.</p>" +
+            "<p>Tapping the file in WhatsApp won't open TrackMate by itself: phones don't let web apps do that yet.</p>"),
+          q("What happens when I finish a phase?",
+            "<p>Project Locked In and Classic P90X have three phases. When you finish one, the next starts by itself, and its first week picks up from the weights you finished on.</p>"),
+          q("If I change a built-in programme, is the original lost?",
+            "<p>No. <strong>Use this</strong> makes your own copy, so you can change it freely. The original is always there under Built-in programmes.</p>")
+        ]) +
+        group("Your data", [
+          q("Where are my workouts saved?",
+            "<p>Only on this phone. TrackMate has no account and nothing goes online. That's why backups matter.</p>"),
+          q("How do I back up?",
+            "<p><strong>Settings › Back up everything</strong> makes one file with your profile, programmes and every workout.</p>" +
+            (ios ? "<p>Choose <strong>Save to Files</strong> (iCloud Drive is safest) or email it to yourself.</p>"
+                 : "<p>It goes into <strong>Downloads</strong>. Copy it to Google Drive or email it to yourself, so it's safe if you lose your phone.</p>") +
+            "<p>TrackMate reminds you when it's been a while.</p>"),
+          q("How do I move to a new phone?",
+            "<p>Back up on the old phone and send the file to yourself. On the new phone, open TrackMate, go to <strong>Settings › Restore from a backup</strong> and choose the file.</p>" +
+            "<p>Restoring replaces whatever is on the new phone with the backup.</p>"),
+          q("Does deleting a programme delete my workouts?",
+            "<p>Yes: the workouts you logged with that programme go with it. Back up first if you might want them. <strong>Reset All Data</strong> deletes everything.</p>")
+        ]) +
+        '<p class="footer-note">TrackMate ' + VERSION + " · " + BUILD + "</p></main>";
+    },
+
     preview(params) {
       const b = builtin(params.key);
       if (!b) return SCREENS.programmes();
@@ -908,18 +991,19 @@
         '<p class="wo-prog">' + esc(p.name) + "</p>" +
         '<div class="wo-title-row">' +
         '<div class="wo-nav"><span aria-hidden="true">PREV</span><button class="icon-btn" data-act="wo-review" data-dir="-1" aria-label="Previous week: same day in Week ' + (week - 1) + '"' + (week <= 1 ? " disabled" : "") + ">" + ICON.left + "</button></div>" +
-        '<div class="wo-title-box"><button class="wo-jump" data-act="wo-jump" aria-expanded="' + jumpOpen + '" aria-label="Week ' + week + ", Day " + (day + 1) + '. Choose another week or day"><span class="wo-kicker">Week ' + week + " · Day " + (day + 1) + "</span>" + ICON.down + "</button>" +
-          (state.jumpSeen ? "" : '<span class="wo-jump-hint">Tap to change week or day</span>') +
+        '<div class="wo-title-box"><p class="wo-kicker">Week ' + week + " · Day " + (day + 1) + "</p>" +
           '<h1 class="wo-title">' + esc(titleParts(plan.title)[0]) + "</h1>" +
           (titleParts(plan.title)[1] ? '<p class="wo-subtitle">' + esc(titleParts(plan.title)[1]) + "</p>" : "") + "</div>" +
         '<div class="wo-nav"><span aria-hidden="true">NEXT</span><button class="icon-btn" data-act="wo-review" data-dir="1" aria-label="Next week: same day in Week ' + (week + 1) + '"' + (week >= p.weekCount ? " disabled" : "") + ">" + ICON.right + "</button></div></div>" +
         '<div class="wo-progress"><div class="wo-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + t.setsTotal + '" aria-valuenow="' + t.setsDone + '" aria-label="Sets done"><i style="width:' + pct + '%"></i></div><span>' + t.setsDone + " of " + plural(t.setsTotal, "set") + "</span></div>" +
-        (jumpOpen ? '<div class="wo-jump-panel">' +
+        (p.weekCount > 1 || p.dayCount > 1
+          ? '<button class="wo-review-bar" data-act="wo-jump" aria-expanded="' + jumpOpen + '" aria-controls="wo-jump-panel">' + ICON.down + "<span>Review weeks and days</span>" + ICON.down + "</button>" : "") +
+        (jumpOpen ? '<div class="wo-jump-panel" id="wo-jump-panel">' +
           (p.weekCount > 1 ? tabs("Week", p.weekCount, week, "wo-week", weekDone) : "") +
           (p.dayCount > 1 ? tabs("Day", p.dayCount, day, "wo-day", dayDone) : "") + "</div>" : "") +
         "</div></div>" +
         doneCard +
-        (plan.items.length ? '<p class="hint wo-legend">Grey numbers are a guide: tap a set to log it, or tick it to log the grey numbers. Weights in ' + wUnit + ".</p>" : '<section class="card"><p class="muted" style="margin:0">No exercises on this day yet.</p></section>') +
+        (plan.items.length ? '<p class="hint wo-legend">Grey numbers in the boxes are suggestions.<br>Tap a set to enter your own, or tap ✓ to use as is.</p>' : '<section class="card"><p class="muted" style="margin:0">No exercises on this day yet.</p></section>') +
         cards +
         (locked || ctx.dncDay ? "" :
           '<button class="add-row" data-act="wo-add">+ Add an exercise to this day</button>' +
@@ -1002,11 +1086,15 @@
     });
   }
 
-  function infoSheet(name) {
+  function infoSheet(name, extra) {
     const e = exMeta(name);
     const also = (e.alsoCalled || []).filter((n) => n !== e.name);
+    /* The programme's own note (rest, alternative…), one line each, and where today's suggested weight comes from */
+    const lines = extra && extra.note ? extra.note.split(/\s+·\s+/).filter(Boolean) : [];
+    const plan = lines.length || (extra && extra.sg)
+      ? '<div class="info-plan">' + lines.map((l) => "<p>" + esc(l) + "</p>").join("") + (extra.sg ? '<p class="info-sugg">' + esc(extra.sg) + "</p>" : "") + "</div>" : "";
     openSheet("<h2>" + esc(e.name) + "</h2>" +
-      '<p class="muted small">' + esc([e.category, e.equipment ? TM_EQUIPMENT[e.equipment] : null].filter(Boolean).join(" · ")) + "</p>" +
+      '<p class="muted small">' + esc([e.category, e.equipment ? TM_EQUIPMENT[e.equipment] : null].filter(Boolean).join(" · ")) + "</p>" + plan +
       (e.muscles ? '<p class="small"><strong>Muscles:</strong> ' + esc(e.muscles) + "</p>" : "") +
       '<p class="howto">' + esc(e.howTo || "No instructions for this exercise yet.") + "</p>" +
       (also.length ? '<p class="small muted"><strong>Also called:</strong> ' + esc(also.slice(0, 6).join(", ")) + "</p>" : "") +
@@ -1565,13 +1653,16 @@
         if (e && e.name === "AbortError") return false;
       }
     }
+    downloadFile(name, text);
+    return true;
+  }
+  function downloadFile(name, text) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    return true;
   }
   function backupNow() {
     const now = Date.now();
@@ -1852,6 +1943,7 @@
       item("menu-go", "Equipment Key", ' data-to="equipment"') +
       item("menu-go", "Profile", ' data-to="profile"') +
       item("menu-go", "Settings", ' data-to="settings"') +
+      item("menu-go", "Help &amp; FAQ", ' data-to="help"') +
       "</nav>";
     document.body.appendChild(el);
     const first = el.querySelector(".menu-item");
@@ -1922,7 +2014,27 @@
   function exportProgramme(p) {
     const data = { app: "TrackMate", kind: "programme", version: 1, exportedAt: new Date().toISOString(), programme: p, customExercises: customExercises() };
     const name = (p.name.replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, " ") || "Programme") + ".trackmate.json";
-    saveFile(name, JSON.stringify(data, null, 1)).then((ok) => { if (ok) toast("Programme saved as a file. Keep it somewhere safe or send it to a friend."); });
+    const text = JSON.stringify(data, null, 1);
+    if (!isAndroid()) { saveFile(name, text).then((ok) => { if (ok) toast("Programme saved as a file. Keep it somewhere safe or send it to a friend."); }); return; }
+    /* Chrome on Android only shares some file types, and .json isn't one of them, but a text file is.
+       TrackMate reads either back in. */
+    openSheet("<h2>" + esc(p.name) + '</h2><p class="muted small">Send it to a friend (WhatsApp, email, Messages…), or keep a copy in Downloads.</p>' +
+      '<button class="btn btn-teal btn-block" data-act="prog-send">Send to someone</button>' +
+      '<button class="btn btn-outline btn-block" data-act="prog-save">Save to Downloads</button>' +
+      '<button class="btn btn-outline btn-block" data-act="sheet-close">Cancel</button>', {
+      onAct(act) {
+        if (act === "prog-save") { closeSheet(); downloadFile(name, text); toast("Saved to Downloads."); return true; }
+        if (act !== "prog-send") return;
+        closeSheet();
+        const file = typeof File === "function" ? new File([text], name.replace(/\.json$/, ".txt"), { type: "text/plain" }) : null;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: p.name }).catch((e) => {
+            if (!e || e.name !== "AbortError") { downloadFile(name, text); toast("Couldn't open sharing, so it's saved in Downloads. Send it from there."); }
+          });
+        } else { downloadFile(name, text); toast("Couldn't open sharing, so it's saved in Downloads. Send it from there."); }
+        return true;
+      }
+    });
   }
   function importProgrammeFile(file) {
     const reader = new FileReader();
@@ -1979,14 +2091,23 @@
     },
     "open-workout": (el) => go("workout", { pid: pidOf(el), week: Number(el.dataset.week), day: Number(el.dataset.day) }),
     "wo-jump": () => {
+      const panel = document.getElementById("wo-jump-panel");
+      const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (jumpOpen && panel && !still) {
+        // slide back up, then take it away
+        panel.classList.add("wo-jump-panel--closing");
+        const bar = document.querySelector(".wo-review-bar");
+        if (bar) bar.setAttribute("aria-expanded", "false");
+        setTimeout(() => { jumpOpen = false; if (route.name === "workout") rerenderKeep(); }, 180);
+        return;
+      }
       jumpOpen = !jumpOpen;
-      if (!state.jumpSeen) { state.jumpSeen = true; save(); }   // the hint has done its job once it's been used
       rerenderKeep();
     },
     "wo-week": (el) => { route.params = Object.assign({}, route.params, { week: Number(el.dataset.v) }); render(); window.scrollTo(0, 0); },
     "wo-day": (el) => { route.params = Object.assign({}, route.params, { day: Number(el.dataset.v) }); jumpOpen = false; render(); window.scrollTo(0, 0); },
     "wo-review": (el) => { route.params = Object.assign({}, route.params, { week: route.params.week + Number(el.dataset.dir) }); render(); window.scrollTo(0, 0); },
-    "wo-info": (el) => { const ctx = currentWorkout(); const it = ctx && itemOf(ctx, el.dataset.id); if (it) infoSheet(it.exercise); },
+    "wo-info": (el) => { const ctx = currentWorkout(); const it = ctx && itemOf(ctx, el.dataset.id); if (it) infoSheet(it.exercise, cardInfo[it.id]); },
     "wo-equip": (el) => equipSheet(el.dataset.id),
     "wo-options": (el) => optionsSheet(el.dataset.id),
     "wo-move-card": (el) => {
@@ -2268,6 +2389,7 @@
       if (!offerOneRM(state.programmes[pid].name + " is now in use", true)) toast(state.programmes[pid].name + " is now in use");
     },
     "open-prog": (el) => go("programme", { pid: pidOf(el) }),
+    "upnext-more": () => { upnextOpen = !upnextOpen; rerenderKeep(); },
     "start-prog": (el) => {
       const p = state.programmes[pidOf(el)];
       if (!p) return;

@@ -583,3 +583,44 @@ html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { backgrou
 .wo-subtitle { margin: 0; font-size: 14px; font-weight: 600; color: var(--tm-muted); overflow-wrap: anywhere; }
 .preview-sub { margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--tm-muted); }
 .upnext-sub { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--tm-muted); }
+
+/* ---------- 6.4.0 draft 4 ---------- */
+.upnext-prog { margin: 2px 0 0; font-size: 13px; color: var(--tm-muted); }
+.upnext-more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; background: none; border: 0; padding: 6px 0; min-height: 32px; font: inherit; font-size: 13px; font-weight: 600; color: #1f9aa0; cursor: pointer; }
+.upnext-more svg { width: 14px; height: 14px; transition: transform .15s; }
+.upnext-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ex-preview-more { display: flex; flex-direction: column; gap: 6px; font-size: 13px; animation: tm-drop .15s ease-out; }
+.ex-preview-more div { display: flex; justify-content: space-between; gap: 10px; }
+@media (prefers-reduced-motion: reduce) { .ex-preview-more { animation: none; } }
+.faq-card { gap: 0; padding-top: 4px; padding-bottom: 4px; }
+.faq + .faq { border-top: 1px solid var(--tm-border); }
+.faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; font-weight: 600; font-size: 15px; min-height: 44px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid #1f9aa0; border-bottom: 2px solid #1f9aa0; transform: rotate(45deg); margin-right: 4px; transition: transform .15s; }
+.faq[open] summary::after { transform: rotate(-135deg); }
+.faq-body { padding: 0 0 12px; font-size: 14px; }
+.faq-body p { margin: 0 0 8px; }
+.faq-body p:last-child { margin-bottom: 0; }
+
+/* ---------- 6.4.0 draft 5: "Review weeks and days" bar; quieter exercise cards ---------- */
+.wo-review-bar { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 36px; margin-top: 2px; padding: 0 12px;
+  background: var(--tm-card); border: 1.5px solid rgba(31, 154, 160, .45); border-radius: 10px; color: #1f9aa0; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.wo-review-bar svg { width: 16px; height: 16px; flex: none; transition: transform .2s; }
+.wo-review-bar[aria-expanded="true"] svg { transform: rotate(180deg); }
+.wo-review-bar:active { background: var(--tm-segment); }
+.wo-jump-panel { overflow: hidden; animation: tm-slide-down .2s ease-out; }
+.wo-jump-panel--closing { animation: tm-slide-up .18s ease-in forwards; }
+@keyframes tm-slide-down { from { max-height: 0; opacity: 0; } to { max-height: 260px; opacity: 1; } }
+@keyframes tm-slide-up { from { max-height: 260px; opacity: 1; } to { max-height: 0; opacity: 0; padding-top: 0; } }
+@media (prefers-reduced-motion: reduce) { .wo-jump-panel, .wo-jump-panel--closing { animation: none; } .wo-review-bar svg { transition: none; } }
+.info-plan { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin: 2px 0 4px; border-radius: 10px; background: var(--tm-segment); font-size: 14px; }
+.info-plan p { margin: 0; }
+.info-plan .info-sugg { color: #1f9aa0; font-weight: 600; }
+
+/* ---------- 6.4.0 draft 6: the Review bar, quieter (option B) ---------- */
+.wo-review-bar { position: relative; min-height: 26px; padding: 0 10px; font-size: 12px; border: 0; border-radius: 8px; background: rgba(31, 154, 160, .09); }
+.wo-review-bar svg { width: 13px; height: 13px; }
+.wo-review-bar:active { background: rgba(31, 154, 160, .18); }
+/* looks 26px tall, but the thumb gets about 40px to aim at */
+.wo-review-bar::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; bottom: -7px; }
+html[data-theme="dark"] .wo-review-bar { background: rgba(42, 166, 172, .16); }
