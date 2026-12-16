@@ -2,7 +2,7 @@
   "id": "/trackmate_v2/index.html",
   "name": "TrackMate",
   "short_name": "TrackMate",
-  "description": "Your training buddy: build workout programmes and track every set.",
+  "description": "Your training buddy: build workout programs and track every set.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
