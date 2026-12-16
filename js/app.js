@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.6.2 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.6.3 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -14,10 +14,13 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.6.2";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
+  const VERSION = "6.6.3";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
   /* What's New: newest first. Add an entry when an update brings something people will notice;
      the dot and "New" pill appear until they open the page. Plain words, one short line each. */
   const WHATS_NEW = [
+    { v: "6.6.3", date: "16 Dec 2026", items: [
+      "Updates install themselves when you come back to the app, never during a workout.",
+      "Fixed: the What's New dot no longer appears after Reset All Data."] },
     { v: "6.6.1", date: "16 Dec 2026", items: [
       "New: this What's New page.",
       "Medicine ball has its own equipment tag (MB).",
@@ -2553,7 +2556,7 @@
       title: "Reset all TrackMate 6 data?",
       body: "This deletes your profile, programs, logged workouts and settings from this phone. It can't be undone, so back up first if you might want them. Your TrackMate 5 data isn't touched.",
       yes: "Delete everything", danger: true,
-      onYes: () => { state = defaults(); save(); applyTheme(); stack.length = 0; route = { name: "home", params: {} }; render(); toast("All TrackMate 6 data deleted"); }
+      onYes: () => { state = defaults(); state.seenWhatsNew = WHATS_NEW[0].v; save(); applyTheme(); stack.length = 0; route = { name: "home", params: {} }; render(); toast("All TrackMate 6 data deleted"); }
     }),
 
     "new-prog": () => newProgrammeSheet(),
@@ -2788,9 +2791,10 @@
      leaving people on an old saved copy. Nothing reloads by itself mid-workout. */
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     const hadController = Boolean(navigator.serviceWorker.controller);
+    let backAt = Date.now();   // when the app was opened or last came back to the screen
     navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" }).then((reg) => {
       const check = () => reg.update().catch(() => {});
-      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { backAt = Date.now(); check(); } });
       setInterval(check, 30 * 60 * 1000);
     }).catch(() => {});
     navigator.serviceWorker.addEventListener("controllerchange", async () => {
@@ -2806,6 +2810,17 @@
       });
       if (swVersion === "tm6-" + VERSION) return;
       if (document.querySelector(".update-bar")) return;
+      /* 6.6.3: someone has just come back to the app and isn't in the middle of anything, so the
+         new version goes straight in (it feels like the app opening). In a workout, with the menu
+         or a pop-up open, while typing, or with unsaved plan changes, they get the bar instead. */
+      const a = document.activeElement;
+      const busy = route.name === "workout" || document.getElementById("menu") || $overlay.querySelector(".sheet") ||
+        (edit && edit.dirty) || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+      if (!busy && document.visibilityState === "visible" && Date.now() - backAt < 20000) {
+        try { sessionStorage.setItem("tm6.updated", "1"); } catch (e) { /* the toast is optional */ }
+        location.reload();
+        return;
+      }
       const bar = document.createElement("div");
       bar.className = "update-bar";
       bar.setAttribute("role", "status");
@@ -2815,6 +2830,9 @@
       document.body.appendChild(bar);
     });
   }
+  try {
+    if (sessionStorage.getItem("tm6.updated")) { sessionStorage.removeItem("tm6.updated"); setTimeout(() => toast("TrackMate updated to " + VERSION), 400); }
+  } catch (e) { /* no toast */ }
   // For tests in a browser: read-only peek at the saved data
   window.TrackMate = { version: VERSION, data: () => M.clone(state), go: (n, p) => go(n, p) };
 })();
