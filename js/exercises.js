@@ -1,6 +1,6 @@
 /* TrackMate 6 exercise library: one list that every screen and programme reads.
    Built 14 Dec 2026 from the review sheet 'TrackMate 6 - exercise library'. Edit the sheet, then rebuild this file. */
-const TM_EQUIPMENT = {DB: 'Dumbbells (per hand)', BB: 'Barbell', KB: 'Kettlebell', BND: 'Resistance band', BW: 'Bodyweight', MCH: 'Machine', CBL: 'Cable'};
+const TM_EQUIPMENT = {DB: 'Dumbbells (per hand)', BB: 'Barbell', KB: 'Kettlebell', MB: 'Medicine ball', BND: 'Resistance band', BW: 'Bodyweight', MCH: 'Machine', CBL: 'Cable'};
 const TM_CATEGORIES = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core', 'Cardio', 'Mobility', 'Yoga'];
 /* popular = shown first in the picker (Aleks can change these in the sheet's "Show first" column).
    uses = how many built-in programmes use the exercise. */
@@ -1254,7 +1254,7 @@ const TM_EXERCISES = [
 "equipment": "CBL",
 "type": "strength",
 "muscles": "Triceps",
-"howTo": "Use a rope on a cable and straighten your arms against it, pushing down or overhead as your programme sets. Keep your elbows still and squeeze at the end. Return slowly.",
+"howTo": "Use a rope on a cable and straighten your arms against it, pushing down or overhead as your program sets. Keep your elbows still and squeeze at the end. Return slowly.",
 "alsoCalled": [
 "Cable Tricep Extension (Rope)"
 ],
@@ -2990,7 +2990,7 @@ const TM_EXERCISES = [
 "equipment": "DB",
 "type": "strength",
 "muscles": "Grip, core, traps",
-"howTo": "Carry a heavy weight in any position your programme sets: at your sides, at your chest or overhead. Walk tall with short, steady steps. Log the weight and lengths as reps.",
+"howTo": "Carry a heavy weight in any position your program sets: at your sides, at your chest or overhead. Walk tall with short, steady steps. Log the weight and lengths as reps.",
 "alternatives": [
 "Suitcase Carry",
 "Farmer's Carry (Heavy)",
@@ -3863,7 +3863,7 @@ const TM_EXERCISES = [
 {
 "name": "Medicine-Ball Chest Throw",
 "category": "Chest",
-"equipment": "KB",
+"equipment": "MB",
 "type": "strength",
 "muscles": "Chest, triceps, power",
 "howTo": "Hold a medicine ball at your chest facing a wall or a partner. Explosively push it forward from your chest, then catch it on the rebound. Reset your stance between throws.",
@@ -4321,7 +4321,7 @@ const TM_EXERCISES = [
 "equipment": "BW",
 "type": "session",
 "muscles": "Abs, obliques",
-"howTo": "Repeat the ab circuit from Day 3 of this programme. Move through each exercise with little rest. Log the rounds completed as reps.",
+"howTo": "Repeat the ab circuit from Day 3 of this program. Move through each exercise with little rest. Log the rounds completed as reps.",
 "uses": 1
 },
 {
@@ -4834,7 +4834,7 @@ const TM_EXERCISES = [
 {
 "name": "Rotational Medicine-Ball Throw",
 "category": "Core",
-"equipment": "KB",
+"equipment": "MB",
 "type": "strength",
 "muscles": "Obliques, hips, power",
 "howTo": "Stand side-on to a wall holding a medicine ball at your hip. Rotate from your hips and throw it explosively into the wall, catching it on the rebound. Finish your reps, then switch sides.",

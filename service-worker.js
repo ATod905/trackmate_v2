@@ -6,19 +6,19 @@
  and everything falls back to the saved copy when there isn't.
  Change CACHE with every release.
 */
-const CACHE = "tm6-6.6.1";
+const CACHE = "tm6-6.6.2";
 const FILES = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./css/style.css?v=6.6.1",
-  "./js/exercises.js?v=6.6.1",
-  "./js/programmes.js?v=6.6.1",
-  "./js/model.js?v=6.6.1",
-  "./js/workout.js?v=6.6.1",
-  "./js/import5.js?v=6.6.1",
-  "./js/suggest.js?v=6.6.1",
-  "./js/app.js?v=6.6.1",
+  "./css/style.css?v=6.6.2",
+  "./js/exercises.js?v=6.6.2",
+  "./js/programmes.js?v=6.6.2",
+  "./js/model.js?v=6.6.2",
+  "./js/workout.js?v=6.6.2",
+  "./js/import5.js?v=6.6.2",
+  "./js/suggest.js?v=6.6.2",
+  "./js/app.js?v=6.6.2",
   "./assets/logo-trackmate.png",
   "./assets/TrackMate_logo_icon.png",
   "./assets/icon-192.png",
@@ -31,11 +31,14 @@ const FILES = [
 
 /* Save a complete, matching copy of this version. Files are fetched fresh (never from the
    phone's own browser store), and the start page must belong to this version: just after an
-   upload GitHub can still hand out the old one for a few minutes. If it does, this install is
+   upload GitHub can still hand out the old one for a few minutes, and an upload can miss a folder.
+   app.js and style.css must also say this version. If anything doesn't match, this install is
    abandoned and the phone keeps the working version it has, then tries again later. */
 const VERSION_TAG = "?v=" + CACHE.replace("tm6-", "");
+const VERSION_MARK = "TrackMate " + CACHE.replace("tm6-", "");   // written near the top of app.js and style.css
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
+   try {
     const page = await fetch("./index.html", { cache: "reload" });
     const html = await page.clone().text();
     if (!page.ok || !html.includes(VERSION_TAG)) throw new Error("GitHub is still publishing; try again later");
@@ -45,9 +48,15 @@ self.addEventListener("install", (event) => {
     await Promise.all(FILES.filter((f) => f !== "./" && f !== "./index.html").map(async (f) => {
       const res = await fetch(f, { cache: "reload" });
       if (!res.ok) throw new Error("Missing file: " + f);
+      // The app and its styles carry their version: an upload that missed a folder is never saved
+      if (/\/(app\.js|style\.css)\?/.test(f) && !(await res.clone().text()).includes(VERSION_MARK)) throw new Error("Old copy of " + f);
       await c.put(f, res);
     }));
     await self.skipWaiting();
+   } catch (e) {
+    await caches.delete(CACHE);   // never leave a half-saved copy behind
+    throw e;
+   }
   })());
 });
 
@@ -77,9 +86,10 @@ self.addEventListener("fetch", (event) => {
           }).catch(() => {});
           return res;
         })
-        .catch(() => caches.match("./index.html"))
+        .catch(() => caches.open(CACHE).then((c) => c.match("./index.html")))
     );
     return;
   }
-  event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
+  // Only this version's own complete copy is used, never a leftover from another version
+  event.respondWith(caches.open(CACHE).then((c) => c.match(req)).then((hit) => hit || fetch(req)));
 });

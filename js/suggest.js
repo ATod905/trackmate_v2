@@ -14,8 +14,8 @@
   "use strict";
 
   const KG_PER_LB = 0.45359237;
-  const STEP_KG = { BB: 2.5, MCH: 2.5, CBL: 2.5, DB: 1, KB: 1, BND: 0, BW: 0 };
-  const STEP_LB = { BB: 5, MCH: 5, CBL: 5, DB: 2.5, KB: 2.5, BND: 0, BW: 0 };
+  const STEP_KG = { BB: 2.5, MCH: 2.5, CBL: 2.5, DB: 1, KB: 1, MB: 1, BND: 0, BW: 0 };
+  const STEP_LB = { BB: 5, MCH: 5, CBL: 5, DB: 2.5, KB: 2.5, MB: 2, BND: 0, BW: 0 };
 
   /*
    STARTING VALUES, TO BE AGREED WITH ALEKS: how a barbell-based number (1RM test or profile)

@@ -12,7 +12,7 @@
   "use strict";
 
   const KG_PER_LB = 0.45359237;
-  const EQUIP = { DB: "DB", BB: "BB", KB: "KB", BND: "BND", BD: "BND", BW: "BW", MC: "MCH", MCH: "MCH", CBL: "CBL", CB: "CBL" };
+  const EQUIP = { DB: "DB", BB: "BB", KB: "KB", MB: "MB", BND: "BND", BD: "BND", BW: "BW", MC: "MCH", MCH: "MCH", CBL: "CBL", CB: "CBL" };
   const CATEGORIES = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Cardio", "Mobility", "Yoga"];
 
   function num(v) {
@@ -194,7 +194,7 @@
       const weekCount = M.clamp(s.weeks || 6, 1, M.MAX_WEEKS);
       dayCount = Math.min(dayCount, M.MAX_DAYS);
 
-      let name = (s.name || "TrackMate 5 programme").trim();
+      let name = (s.name || "TrackMate 5 program").trim();
       if (existingNames.has(name.toLowerCase())) name = name + " (TrackMate 5)";
       existingNames.add(name.toLowerCase());
       const p = M.createProgramme(name, weekCount, dayCount);

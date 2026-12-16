@@ -1,6 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
+ Version: TrackMate 6.6.2 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -825,3 +826,17 @@ html[data-accent="charcoal"][data-theme="dark"] {
 html[data-theme="dark"] .set-tick[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: var(--tm-on-teal); }
 /* "Review weeks and days": the darker shade, so it reads on its tinted bar in every theme */
 .wo-review-bar { color: var(--tm-teal-dark); }
+
+/* ================= 6.6.1: What's New =================
+   Gold so it stands out in every colour theme and is never mistaken for "Completed" (green). */
+.menu-btn { position: relative; }
+.menu-dot { position: absolute; top: 9px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #f2b705; box-shadow: 0 0 0 2px var(--tm-bg); }
+.menu-pill--new { background: #fbe7a6; color: #5c4300; }
+html[data-theme="dark"] .menu-pill--new { background: #4a3a0c; color: #f7d774; }
+.wn-card { gap: 8px; }
+.wn-head { display: flex; align-items: baseline; gap: 8px; }
+.wn-ver { font-size: 17px; font-weight: 700; margin: 0; }
+.wn-date { font-size: 12.5px; color: var(--tm-muted); }
+.wn-latest { margin-left: auto; align-self: center; }
+.wn-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.wn-list li + li { margin-top: 4px; }

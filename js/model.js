@@ -44,7 +44,7 @@
     const now = Date.now();
     return {
       id: uid("prog"),
-      name: String(name || "My programme").trim() || "My programme",
+      name: String(name || "My program").trim() || "My program",
       weekCount: clamp(weekCount, 1, MAX_WEEKS),
       dayCount: n,
       days: days,
@@ -186,13 +186,13 @@
   }
 
   function validateProgramme(p) {
-    if (!p || typeof p !== "object") return "This isn't a TrackMate programme.";
-    if (!Array.isArray(p.days) || p.days.length < 1 || p.days.length > MAX_DAYS) return "The programme's days aren't readable.";
-    if (!(p.weekCount >= 1 && p.weekCount <= MAX_WEEKS)) return "The programme's number of weeks isn't readable.";
+    if (!p || typeof p !== "object") return "This isn't a TrackMate program.";
+    if (!Array.isArray(p.days) || p.days.length < 1 || p.days.length > MAX_DAYS) return "The program's days aren't readable.";
+    if (!(p.weekCount >= 1 && p.weekCount <= MAX_WEEKS)) return "The program's number of weeks isn't readable.";
     const plans = p.days.concat(Object.values(p.overrides || {}));
     for (const plan of plans) {
-      if (!plan || !Array.isArray(plan.items)) return "A day in the programme isn't readable.";
-      for (const it of plan.items) if (!it || typeof it.exercise !== "string") return "An exercise in the programme isn't readable.";
+      if (!plan || !Array.isArray(plan.items)) return "A day in the program isn't readable.";
+      for (const it of plan.items) if (!it || typeof it.exercise !== "string") return "An exercise in the program isn't readable.";
     }
     return null;
   }
