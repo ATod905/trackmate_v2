@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.5.2";
+  const VERSION = "6.6.0";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -42,7 +42,7 @@
     return {
       schema: 1,
       profile: { name: "", sex: "", heightCm: null, weightKg: null, age: null },
-      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next", hideIosTip: false, restSec: 60 },
+      settings: { units: "metric", heightUnit: "cm", theme: "light", suggested: true, continueMode: "next", hideIosTip: false, restSec: 60, accent: "teal" },
       programmes: {},
       order: [],
       activeId: null,
@@ -304,7 +304,7 @@
   function header(withBack, noLogo) {
     return '<header class="header">' +
       (withBack ? '<button class="link-back" data-act="back">‹ Back</button>' : "<span></span>") +
-      (noLogo ? "<span></span>" : '<button class="header-logo-btn" data-act="home" aria-label="Home"><img class="header-logo" src="assets/TrackMate_logo_icon.png" alt="TrackMate"></button>') +
+      (noLogo ? "<span></span>" : '<button class="header-logo-btn" data-act="home" aria-label="Home">' + logoMark("header-logo") + '</button>') +
       '<button class="menu-btn" data-act="menu" aria-label="Menu" aria-haspopup="true">' + ICON.menu + "</button></header>";
   }
 
@@ -620,7 +620,7 @@
           '<button class="btn btn-teal btn-block" data-act="menu-go" data-to="import5">Bring them across</button></section>'
         : '<button class="text-btn" style="align-self:center" data-act="menu-go" data-to="import5">Coming from TrackMate 5? Bring your workouts across ›</button>';
       return '<main class="screen screen--home">' + header(false, true) +
-        '<img class="welcome-logo" src="assets/logo-trackmate.png" alt="TrackMate">' +
+        '<span class="welcome-logo" role="img" aria-label="TrackMate"><svg viewBox="0 0 417 415" aria-hidden="true"><path d="' + LOGO_PATH + '"/></svg><span class="logo-word"></span></span>' +
         '<h1 class="welcome-title">' + (name ? "Welcome back, " + esc(name) + "!" : "Welcome!") + "</h1>" +
         '<p class="welcome-tagline">TrackMate: Your Training Buddy.</p>' +
         profileNudge + backupBanner() + iosTip() + (fresh && tm5 && tm5.found ? importCard : "") + upnext +
@@ -918,6 +918,9 @@
             (ios ? "<p>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. Always open TrackMate from that icon: Safari can clear a website's saved data if you don't visit it for a while, but the Home Screen app keeps it.</p>"
                  : "<p>In Chrome, tap the <strong>⋮</strong> menu, then <strong>Add to Home screen</strong> (or <strong>Install app</strong>). Open TrackMate from that icon from then on.</p>") +
             "<p>Once it has opened once, TrackMate works without internet too.</p>"),
+          q("Can I change the app's colour?",
+            "<p>Yes. Go to <strong>Profile &amp; Preferences</strong> (or <strong>Settings</strong>) and pick a <strong>Colour theme</strong>: Teal, Blue, Purple, Orange or Charcoal. It changes straight away, works with Dark mode too, and is saved in your backups.</p>" +
+            "<p>The icon on your home screen stays teal.</p>"),
           q("I used TrackMate 5. How do I bring my workouts across?",
             "<p>Open TrackMate 5 and go to <strong>Settings › Move to TrackMate 6</strong>. It saves a copy of everything and opens TrackMate 6, which shows you what will come across before anything is added. Nothing in TrackMate 5 is changed or deleted.</p>" +
             "<p>You can also start from here: <strong>Settings › Bring across from TrackMate 5</strong>.</p>")
@@ -1067,6 +1070,7 @@
     const s = state.settings;
     return '<div class="switch-row"><span>Suggested weights</span><label class="switch"><input type="checkbox" data-act="toggle" data-key="suggested"' + (s.suggested ? " checked" : "") + ' aria-label="Suggested weights"><span></span></label></div>' +
       '<div class="switch-row"><span>Dark / Twilight mode</span><label class="switch"><input type="checkbox" data-act="toggle" data-key="theme"' + (s.theme === "dark" ? " checked" : "") + ' aria-label="Dark or Twilight mode"><span></span></label></div>' +
+      themePicker() +
       '<div class="field"><span class="field-label">Rest timer after each set</span><div class="segmented seg-rest">' +
       [[0, "Off"], [30, "30 s"], [60, "1 min"], [90, "90 s"], [120, "2 min"], [180, "3 min"]].map(([v, l]) => '<button type="button" data-act="setting" data-key="restSec" data-val="' + v + '" aria-pressed="' + (Number(s.restSec) === v) + '">' + l + "</button>").join("") + "</div></div>" +
       (inSettings ? '<p class="hint" style="margin:0">Suggested weights come from last week\'s sets, your 1RM test or your profile. Each exercise says which.</p>' : "");
@@ -2014,6 +2018,9 @@
   }
 
   /* ================= Menu ================= */
+  /* The TrackMate "TM", traced from the original logo picture so it can take the colour theme */
+  const LOGO_PATH = "M35,37 L35,84 L101,84 L101,221 L146,254 L146,84 L181,84 L181,280 L227,313 L227,108 L275,183 L328,102 L328,255 L377,221 L377,37 L311,37 L271,101 L231,37 Z";
+  function logoMark(cls) { return '<svg class="' + cls + '" viewBox="0 0 417 343" role="img" aria-label="TrackMate"><path d="' + LOGO_PATH + '"/></svg>'; }
   /* Menu icons: simple teal line drawings, one per item */
   const MENU_ICON = {
     home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
@@ -2467,8 +2474,18 @@
       if (key === "theme") {
         state.settings.theme = el.checked ? "dark" : "light";
         applyTheme();
+        const tp = document.querySelector(".tp-circles");      // the swatches show their dark-mode shades
+        if (tp) tp.parentElement.outerHTML = themePicker();
       } else state.settings[key] = el.checked;
       save();
+    },
+    accent: (el) => {
+      state.settings.accent = el.dataset.val;
+      applyTheme(); save();
+      const tp = document.querySelector(".tp-circles");
+      if (tp) tp.parentElement.outerHTML = themePicker();
+      const b = document.querySelector('.tp-c[aria-checked="true"]');
+      if (b) b.focus();
     },
     "reset-all": () => confirmSheet({
       title: "Reset all TrackMate 6 data?",
@@ -2644,9 +2661,31 @@
     if (ev.key === "Escape") { if (document.getElementById("menu")) closeMenu(); else if (sheet) closeSheet(); }
   });
 
+  /* Colour themes (6.6.0). The colours themselves live in style.css; Teal is the default. */
+  const ACCENTS = [
+    { key: "teal", name: "Teal", light: "#1f9aa0", dark: "#1f9aa0" },
+    { key: "blue", name: "Blue", light: "#2f6fbe", dark: "#2f6fbe" },
+    { key: "purple", name: "Purple", light: "#7149c6", dark: "#8058d2" },
+    { key: "orange", name: "Orange", light: "#e86a12", dark: "#e86a12" },
+    { key: "charcoal", name: "Charcoal", light: "#3c4653", dark: "#d5dbe2" }
+  ];
+  function accentOf() { return ACCENTS.find((a) => a.key === state.settings.accent) || ACCENTS[0]; }
   function applyTheme() {
-    if (state.settings.theme === "dark") document.documentElement.dataset.theme = "dark";
-    else delete document.documentElement.dataset.theme;
+    const root = document.documentElement;
+    if (state.settings.theme === "dark") root.dataset.theme = "dark";
+    else delete root.dataset.theme;
+    const a = accentOf();
+    if (a.key === "teal") delete root.dataset.accent; else root.dataset.accent = a.key;
+    try { localStorage.setItem("tm6.look", JSON.stringify({ theme: state.settings.theme || "light", accent: a.key })); } catch (e) { /* only speeds up the next start */ }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", a.light);      // the browser bar on Android
+  }
+  function themePicker() {
+    const dark = state.settings.theme === "dark", cur = accentOf().key;
+    return '<div class="field"><span class="field-label" id="tp-label">Colour theme</span><div class="tp-circles" role="radiogroup" aria-labelledby="tp-label">' +
+      ACCENTS.map((a) => '<button type="button" class="tp-c" role="radio" data-act="accent" data-val="' + a.key + '" aria-checked="' + (a.key === cur) + '" aria-label="' + a.name + '">' +
+        '<span class="tp-dot" style="--sw:' + (dark ? a.dark : a.light) + '">' + (a.key === cur ? ICON.check : "") + '</span><span class="tp-name">' + a.name + "</span></button>").join("") +
+      "</div></div>";
   }
 
   /* ================= Start ================= */

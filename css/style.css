@@ -11,10 +11,18 @@
 
 /* ---------- Colours (TrackMate 5 palette) ---------- */
 :root {
-  --tm-teal: #1f9aa0;
-  --tm-teal-strong: #1f9aa0;      /* buttons: the TrackMate teal, same as TrackMate 5 */
-  --tm-chart: #1f9aa0;            /* chart line and dots (checked for contrast) */      /* buttons with white text: easier to read in sunlight */
-  --tm-teal-soft: rgba(31, 154, 160, 0.10);
+  /* The app colour. "teal" in these names means "the chosen colour theme": Teal, Blue, Purple, Orange or Charcoal (6.6.0) */
+  --tm-teal: #1f9aa0;             /* links, labels, icons, borders */
+  --tm-teal-strong: #1f9aa0;      /* buttons and ticks: the TrackMate teal, same as TrackMate 5 */
+  --tm-on-teal: #ffffff;          /* text and switch knobs on --tm-teal-strong */
+  --tm-teal-dark: #136f78;        /* darker text: pills, the version number */
+  --tm-teal-mid: #1f9aa0;         /* icons and borders that need a little less punch in dark mode */
+  --tm-teal-rgb: 31, 154, 160;    /* for see-through tints */
+  --tm-teal-tint: #eef8f8;        /* very light fills (completed programmes) */
+  --tm-teal-edge: #a8d8da;        /* light borders */
+  --tm-logo: #27a9a7;
+  --tm-chart: #1f9aa0;            /* chart line and dots (checked for contrast) */
+  --tm-teal-soft: rgba(var(--tm-teal-rgb), 0.10);
   --tm-text: #3b4651;
   --tm-muted: #6f7885;            /* TrackMate 5 used #9fa6b2; darkened slightly so small text passes contrast */
   --tm-faint: #9fa6b2;
@@ -36,6 +44,13 @@
 html[data-theme="dark"] {
   --tm-teal: #3fb8be;
   --tm-teal-strong: #1f9aa0;
+  --tm-on-teal: #ffffff;
+  --tm-teal-dark: #5cc7cc;
+  --tm-teal-mid: #2aa6ac;
+  --tm-teal-rgb: 42, 166, 172;
+  --tm-teal-tint: #1c3236;
+  --tm-teal-edge: #2f5f63;
+  --tm-logo: #27a9a7;
   --tm-chart: #2aa6ac;
   --tm-teal-soft: rgba(63, 184, 190, 0.14);
   --tm-text: #e6eaf0;
@@ -67,12 +82,12 @@ body {
 
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 3px solid rgba(31, 154, 160, 0.45); outline-offset: 2px; }
+:focus-visible { outline: 3px solid rgba(var(--tm-teal-rgb), 0.45); outline-offset: 2px; }
 
 /* ---------- Splash (as TrackMate 5) ---------- */
 .tm-splash {
   position: fixed; inset: 0; z-index: 9999;
-  background: #1f9aa0;
+  background: var(--tm-teal-strong);
   display: flex; align-items: center; justify-content: center;
   pointer-events: none;
 }
@@ -125,7 +140,7 @@ button { cursor: pointer; }
   border: 1px solid transparent; border-radius: 14px; padding: 14px 18px;
   font-size: 16px; min-height: 48px; transition: background-color .15s, box-shadow .15s;
 }
-.btn-teal { background: var(--tm-teal-strong); color: #fff; }
+.btn-teal { background: var(--tm-teal-strong); color: var(--tm-on-teal); }
 .btn-teal:active { background: #12666a; }
 .btn-outline { background: var(--tm-card); border-color: var(--tm-teal); color: var(--tm-teal); }
 .btn-outline:active { background: var(--tm-teal-soft); }
@@ -141,7 +156,7 @@ button { cursor: pointer; }
   width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--tm-border);
   background: var(--tm-card); display: inline-flex; align-items: center; justify-content: center; color: var(--tm-text);
 }
-.icon-btn--teal { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: #fff; }
+.icon-btn--teal { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: var(--tm-on-teal); }
 .icon-btn[disabled] { opacity: .35; }
 
 /* ---------- Forms ---------- */
@@ -151,7 +166,7 @@ button { cursor: pointer; }
   border-radius: 12px; border: 1px solid var(--tm-border); background: var(--tm-card);
   padding: 12px; font-size: 16px; min-height: 46px; width: 100%;
 }
-.input:focus, .field input:focus { outline: none; border-color: var(--tm-teal); box-shadow: 0 0 0 3px rgba(31, 154, 160, 0.18); }
+.input:focus, .field input:focus { outline: none; border-color: var(--tm-teal); box-shadow: 0 0 0 3px rgba(var(--tm-teal-rgb), 0.18); }
 .field-row { display: flex; gap: 10px; }
 .field-row > .field { flex: 1; min-width: 0; }
 .input-suffix { position: relative; }
@@ -172,7 +187,7 @@ button { cursor: pointer; }
 .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--tm-border); transition: background .15s; pointer-events: none; }
 .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .switch input:checked + span { background: var(--tm-teal-strong); }
-.switch input:checked + span::after { transform: translateX(20px); }
+.switch input:checked + span::after { transform: translateX(20px); background: var(--tm-on-teal); }
 
 .stepper { display: flex; align-items: center; gap: 10px; }
 .stepper output { min-width: 32px; text-align: center; font-size: 18px; font-weight: 600; }
@@ -243,7 +258,7 @@ button { cursor: pointer; }
   border-radius: 999px; border: 1px solid var(--tm-border); background: var(--tm-card); color: var(--tm-muted);
   padding: 6px 12px; font-size: 13px; min-height: 34px;
 }
-.pill[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: #fff; }
+.pill[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: var(--tm-on-teal); }
 
 /* ---------- Picker ---------- */
 .sheet:has(.pick-top) { padding-top: 0; padding-bottom: 0; gap: 10px; height: 92vh; }
@@ -258,10 +273,10 @@ button { cursor: pointer; }
 .pick-row .icon-btn { align-self: center; flex: none; }
 .pick-more {
   align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 4px;
-  background: var(--tm-teal-soft); color: var(--tm-teal); border: 1px solid rgba(31, 154, 160, 0.35);
+  background: var(--tm-teal-soft); color: var(--tm-teal); border: 1px solid rgba(var(--tm-teal-rgb), 0.35);
   border-radius: 999px; padding: 9px 16px; min-height: 40px; font-size: 14px; font-weight: 600;
 }
-.pick-more:active { background: rgba(31, 154, 160, 0.2); }
+.pick-more:active { background: rgba(var(--tm-teal-rgb), 0.2); }
 .pick-bottom { position: sticky; bottom: 0; background: var(--tm-card); padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 12px -6px var(--tm-card); margin-top: auto; }
 .search { position: relative; }
 .search input { padding-left: 38px; }
@@ -330,7 +345,7 @@ button { cursor: pointer; }
 
 /* ---------- Banners ---------- */
 .banner-btn { flex: none; background: none; border: 0; color: inherit; font-weight: 700; font-size: 14px; padding: 10px 6px; min-height: 44px; }
-.banner--teal { background: var(--tm-teal-soft); border-color: rgba(31, 154, 160, 0.35); color: var(--tm-text); }
+.banner--teal { background: var(--tm-teal-soft); border-color: rgba(var(--tm-teal-rgb), 0.35); color: var(--tm-text); }
 .banner--teal .banner-btn { color: var(--tm-teal); }
 
 /* ---------- Workout screen ---------- */
@@ -352,19 +367,19 @@ button { cursor: pointer; }
   flex: none; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--tm-border); background: var(--tm-card);
   font-size: 14px; font-weight: 600; color: var(--tm-text); position: relative;
 }
-.wo-tab--done { background: var(--tm-teal-soft); border-color: rgba(31, 154, 160, 0.35); color: var(--tm-teal); }
+.wo-tab--done { background: var(--tm-teal-soft); border-color: rgba(var(--tm-teal-rgb), 0.35); color: var(--tm-teal); }
 .wo-tab--done::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--tm-teal); }
-.wo-tab[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: #fff; }
+.wo-tab[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: var(--tm-on-teal); }
 .wo-tab[aria-pressed="true"]::after { background: #fff; }
 .wo-legend { margin: 0; }
 .done-card {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-  background: var(--tm-teal-soft); border: 1px solid rgba(31, 154, 160, 0.35); border-radius: 14px; padding: 10px 12px; font-size: 14px;
+  background: var(--tm-teal-soft); border: 1px solid rgba(var(--tm-teal-rgb), 0.35); border-radius: 14px; padding: 10px 12px; font-size: 14px;
 }
 .done-card strong { color: var(--tm-teal); display: inline-flex; align-items: center; gap: 4px; }
 
 .wo-card { gap: 10px; padding: 14px; border: 1.5px solid transparent; }
-.wo-card--done { border-color: rgba(31, 154, 160, 0.35); }
+.wo-card--done { border-color: rgba(var(--tm-teal-rgb), 0.35); }
 
 .wo-ex { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .wo-tools { display: flex; align-items: center; gap: 6px; margin-top: -4px; }
@@ -394,7 +409,7 @@ button { cursor: pointer; }
   display: flex; align-items: center; justify-content: center;
 }
 .set-tick svg { width: 20px; height: 20px; }
-.set-tick[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: #fff; }
+.set-tick[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: var(--tm-on-teal); }
 
 .wo-footer {
   position: sticky; bottom: 0; z-index: 15; margin: 6px -20px -40px; padding: 10px 20px calc(12px + env(safe-area-inset-bottom));
@@ -578,15 +593,15 @@ html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { backgrou
 .phase-list { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- 6.4.0 draft 2 ---------- */
-.wo-jump svg { color: #1f9aa0; }
-.wo-jump-hint { display: block; margin: -2px 0 2px; font-size: 11.5px; font-weight: 600; color: #1f9aa0; }
+.wo-jump svg { color: var(--tm-teal); }
+.wo-jump-hint { display: block; margin: -2px 0 2px; font-size: 11.5px; font-weight: 600; color: var(--tm-teal); }
 .wo-subtitle { margin: 0; font-size: 14px; font-weight: 600; color: var(--tm-muted); overflow-wrap: anywhere; }
 .preview-sub { margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--tm-muted); }
 .upnext-sub { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--tm-muted); }
 
 /* ---------- 6.4.0 draft 4 ---------- */
 .upnext-prog { margin: 2px 0 0; font-size: 13px; color: var(--tm-muted); }
-.upnext-more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; background: none; border: 0; padding: 6px 0; min-height: 32px; font: inherit; font-size: 13px; font-weight: 600; color: #1f9aa0; cursor: pointer; }
+.upnext-more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; background: none; border: 0; padding: 6px 0; min-height: 32px; font: inherit; font-size: 13px; font-weight: 600; color: var(--tm-teal); cursor: pointer; }
 .upnext-more svg { width: 14px; height: 14px; transition: transform .15s; }
 .upnext-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .ex-preview-more { display: flex; flex-direction: column; gap: 6px; font-size: 13px; animation: tm-drop .15s ease-out; }
@@ -596,7 +611,7 @@ html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { backgrou
 .faq + .faq { border-top: 1px solid var(--tm-border); }
 .faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; font-weight: 600; font-size: 15px; min-height: 44px; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid #1f9aa0; border-bottom: 2px solid #1f9aa0; transform: rotate(45deg); margin-right: 4px; transition: transform .15s; }
+.faq summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--tm-teal); border-bottom: 2px solid var(--tm-teal); transform: rotate(45deg); margin-right: 4px; transition: transform .15s; }
 .faq[open] summary::after { transform: rotate(-135deg); }
 .faq-body { padding: 0 0 12px; font-size: 14px; }
 .faq-body p { margin: 0 0 8px; }
@@ -604,7 +619,7 @@ html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { backgrou
 
 /* ---------- 6.4.0 draft 5: "Review weeks and days" bar; quieter exercise cards ---------- */
 .wo-review-bar { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 36px; margin-top: 2px; padding: 0 12px;
-  background: var(--tm-card); border: 1.5px solid rgba(31, 154, 160, .45); border-radius: 10px; color: #1f9aa0; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  background: var(--tm-card); border: 1.5px solid rgba(var(--tm-teal-rgb), .45); border-radius: 10px; color: var(--tm-teal); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .wo-review-bar svg { width: 16px; height: 16px; flex: none; transition: transform .2s; }
 .wo-review-bar[aria-expanded="true"] svg { transform: rotate(180deg); }
 .wo-review-bar:active { background: var(--tm-segment); }
@@ -615,24 +630,24 @@ html[data-theme="dark"] .dnc-btn, html[data-theme="dark"] .wo-dnc-day { backgrou
 @media (prefers-reduced-motion: reduce) { .wo-jump-panel, .wo-jump-panel--closing { animation: none; } .wo-review-bar svg { transition: none; } }
 .info-plan { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin: 2px 0 4px; border-radius: 10px; background: var(--tm-segment); font-size: 14px; }
 .info-plan p { margin: 0; }
-.info-plan .info-sugg { color: #1f9aa0; font-weight: 600; }
+.info-plan .info-sugg { color: var(--tm-teal); font-weight: 600; }
 
 /* ---------- 6.4.0 draft 6: the Review bar, quieter (option B) ---------- */
-.wo-review-bar { position: relative; min-height: 26px; padding: 0 10px; font-size: 12px; border: 0; border-radius: 8px; background: rgba(31, 154, 160, .09); }
+.wo-review-bar { position: relative; min-height: 26px; padding: 0 10px; font-size: 12px; border: 0; border-radius: 8px; background: rgba(var(--tm-teal-rgb), .09); }
 .wo-review-bar svg { width: 13px; height: 13px; }
-.wo-review-bar:active { background: rgba(31, 154, 160, .18); }
+.wo-review-bar:active { background: rgba(var(--tm-teal-rgb), .18); }
 /* looks 26px tall, but the thumb gets about 40px to aim at */
 .wo-review-bar::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; bottom: -7px; }
-html[data-theme="dark"] .wo-review-bar { background: rgba(42, 166, 172, .16); }
+html[data-theme="dark"] .wo-review-bar { background: rgba(var(--tm-teal-rgb), .16); }
 
 /* ---------- 6.4.0 draft 8: Up next shows no rows until "Preview N exercises" is tapped ---------- */
 .upnext-pill { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; position: relative; min-height: 30px; padding: 0 12px 0 14px;
-  border: 0; border-radius: 999px; background: rgba(31, 154, 160, .12); color: #136f78; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  border: 0; border-radius: 999px; background: rgba(var(--tm-teal-rgb), .12); color: var(--tm-teal-dark); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .upnext-pill::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; bottom: -7px; }   /* about 44px to tap */
 .upnext-pill svg { width: 14px; height: 14px; transition: transform .15s; }
 .upnext-pill[aria-expanded="true"] svg { transform: rotate(180deg); }
-.upnext-pill:active { background: rgba(31, 154, 160, .2); }
-html[data-theme="dark"] .upnext-pill { background: rgba(42, 166, 172, .18); color: #5cc7cc; }
+.upnext-pill:active { background: rgba(var(--tm-teal-rgb), .2); }
+html[data-theme="dark"] .upnext-pill { background: rgba(var(--tm-teal-rgb), .18); color: var(--tm-teal-dark); }
 @media (prefers-reduced-motion: reduce) { .upnext-pill svg { transition: none; } }
 .ex-preview-more div span.muted { white-space: nowrap; flex: none; }
 
@@ -654,10 +669,10 @@ html[data-theme="dark"] .upnext-pill { background: rgba(42, 166, 172, .18); colo
 .menu-item + .menu-item { border-top: 1px solid #e3e7eb; }
 html[data-theme="dark"] .menu-item + .menu-item { border-top-color: #36404c; }
 .menu-item > span { flex: 1; }
-.menu-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: #1f9aa0; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.menu-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--tm-teal); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .menu-pill { font-style: normal; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; background: #eef1f4; color: #55606b; }
 .menu-pill--done { background: #dff3e6; color: #1b6e3a; }
-html[data-theme="dark"] .menu-icon { stroke: #2aa6ac; }
+html[data-theme="dark"] .menu-icon { stroke: var(--tm-teal-mid); }
 html[data-theme="dark"] .menu-pill { background: #2b3644; color: #b9c4cf; }
 html[data-theme="dark"] .menu-pill--done { background: #1d3b2a; color: #8fd6a8; }
 
@@ -698,20 +713,20 @@ html[data-theme="dark"] .set-tick { background: #2b3644; }
 .hist-pick { display: flex; align-items: center; gap: 10px; }
 .hist-pick-label { flex: none; width: 64px; font-size: 12.5px; font-weight: 600; color: var(--tm-muted); }
 .hist-pick-btn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; position: relative;
-  min-height: 32px; padding: 0 10px 0 14px; border: 0; border-radius: 999px; background: rgba(31, 154, 160, .12); color: #136f78;
+  min-height: 32px; padding: 0 10px 0 14px; border: 0; border-radius: 999px; background: rgba(var(--tm-teal-rgb), .12); color: var(--tm-teal-dark);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
 .hist-pick-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist-pick-btn svg { width: 14px; height: 14px; flex: none; }
 .hist-pick-btn::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
 .hist-pick + .hist-pick { margin-top: 8px; }
-html[data-theme="dark"] .hist-pick-btn { background: rgba(42, 166, 172, .18); color: #5cc7cc; }
+html[data-theme="dark"] .hist-pick-btn { background: rgba(var(--tm-teal-rgb), .18); color: var(--tm-teal-dark); }
 .hist-line strong { font-weight: 700; color: var(--tm-text); }
 
 /* ---------- 6.4.15: in progress has a dark teal border; completed is very light teal ---------- */
-.hist-series--going { border: 2px solid #136f78; }
-.hist-series--done { background: #eef8f8; }
-html[data-theme="dark"] .hist-series--going { border-color: #2aa6ac; }
-html[data-theme="dark"] .hist-series--done { background: #1c3236; }
+.hist-series--going { border: 2px solid var(--tm-teal-dark); }
+.hist-series--done { background: var(--tm-teal-tint); }
+html[data-theme="dark"] .hist-series--going { border-color: var(--tm-teal-mid); }
+html[data-theme="dark"] .hist-series--done { background: var(--tm-teal-tint); }
 
 /* ---------- 6.4.16: the active programme has a medium teal border like its bubble; others in progress are grey ---------- */
 .hist-series--going { border: 2px solid var(--tm-border); }
@@ -722,8 +737,8 @@ html[data-theme="dark"] .hist-series--active { border-color: var(--tm-teal); }
 html[data-theme="dark"] .badge--grey { background: #2b3644; color: #b9c4cf; }
 
 /* ---------- 6.4.17: completed programmes: light teal with a slightly darker teal border ---------- */
-.hist-series--done { border: 1.5px solid #a8d8da; }
-html[data-theme="dark"] .hist-series--done { border-color: #2f5f63; }
+.hist-series--done { border: 1.5px solid var(--tm-teal-edge); }
+html[data-theme="dark"] .hist-series--done { border-color: var(--tm-teal-edge); }
 .hist-sort { margin: 2px 0 -2px; }
 
 /* ---------- 6.4.21: opening a workout slides it up into place ---------- */
@@ -732,10 +747,81 @@ html[data-theme="dark"] .hist-series--done { border-color: #2f5f63; }
 @media (prefers-reduced-motion: reduce) { .screen--enter { animation: none; } }
 
 /* ---------- 6.5.0: Home footer ---------- */
-.footer-version { color: #136f78; font-weight: 600; }
-html[data-theme="dark"] .footer-version { color: #5cc7cc; }
+.footer-version { color: var(--tm-teal-dark); font-weight: 600; }
+html[data-theme="dark"] .footer-version { color: var(--tm-teal-dark); }
 .footer-copy { font-size: 11px; }
 
 /* ---------- 6.5.2: Up next stands out with a thicker teal border ---------- */
 .card--upnext { border: 3px solid var(--tm-teal); }
 .upnext-prog + .upnext-prog { margin-top: 0; }
+
+/* ================= 6.6.0: colour themes =================
+   Teal is the default (the values at the top of this file). Each theme sets the same named colours, in light and dark mode.
+   Every pair was checked for readability; see tests/flow_660.py. */
+.tm-splash { background: var(--tm-splash, #1f9aa0); }
+:root { --tm-splash: #1f9aa0; --tm-wordmark: #2a2a2a; }
+html[data-theme="dark"] { --tm-wordmark: #e6eaf0; }
+html[data-accent="blue"] { --tm-splash: #2f6fbe; }
+html[data-accent="blue"]:not([data-theme="dark"]) {
+  --tm-teal: #2f6fbe; --tm-teal-strong: #2f6fbe; --tm-on-teal: #ffffff; --tm-teal-dark: #1f4f8f; --tm-teal-mid: #2f6fbe;
+  --tm-teal-rgb: 47, 111, 190; --tm-teal-tint: #eef4fb; --tm-teal-edge: #b0cbee; --tm-logo: #3577c8; --tm-chart: #2f6fbe;
+  --tm-teal-soft: rgba(47, 111, 190, 0.10);
+}
+html[data-accent="blue"][data-theme="dark"] {
+  --tm-teal: #6aa6ec; --tm-teal-strong: #2f6fbe; --tm-on-teal: #ffffff; --tm-teal-dark: #8bbcf2; --tm-teal-mid: #5b9be6;
+  --tm-teal-rgb: 91, 155, 230; --tm-teal-tint: #1b2838; --tm-teal-edge: #2f4c74; --tm-logo: #3577c8; --tm-chart: #5b9be6;
+  --tm-teal-soft: rgba(106, 166, 236, 0.14);
+}
+html[data-accent="purple"] { --tm-splash: #7149c6; }
+html[data-accent="purple"]:not([data-theme="dark"]) {
+  --tm-teal: #7149c6; --tm-teal-strong: #7149c6; --tm-on-teal: #ffffff; --tm-teal-dark: #52309c; --tm-teal-mid: #7149c6;
+  --tm-teal-rgb: 113, 73, 198; --tm-teal-tint: #f3effb; --tm-teal-edge: #cdbdf0; --tm-logo: #7a52d0; --tm-chart: #7149c6;
+  --tm-teal-soft: rgba(113, 73, 198, 0.10);
+}
+html[data-accent="purple"][data-theme="dark"] {
+  --tm-teal: #ab8ff0; --tm-teal-strong: #8058d2; --tm-on-teal: #ffffff; --tm-teal-dark: #bea9f4; --tm-teal-mid: #9d7cea;
+  --tm-teal-rgb: 157, 124, 234; --tm-teal-tint: #2a2238; --tm-teal-edge: #4a3a74; --tm-logo: #7a52d0; --tm-chart: #9d7cea;
+  --tm-teal-soft: rgba(171, 143, 240, 0.14);
+}
+html[data-accent="orange"] { --tm-splash: #e86a12; }
+html[data-accent="orange"]:not([data-theme="dark"]) {
+  --tm-teal: #b8520c; --tm-teal-strong: #e86a12; --tm-on-teal: #ffffff; --tm-teal-dark: #8a3a08; --tm-teal-mid: #b8520c;
+  --tm-teal-rgb: 232, 106, 18; --tm-teal-tint: #fff3ea; --tm-teal-edge: #f7c9a3; --tm-logo: #ef7015; --tm-chart: #b8520c;
+  --tm-teal-soft: rgba(232, 106, 18, 0.10);
+}
+html[data-accent="orange"][data-theme="dark"] {
+  --tm-teal: #f59a57; --tm-teal-strong: #e86a12; --tm-on-teal: #ffffff; --tm-teal-dark: #f8b07a; --tm-teal-mid: #f08a40;
+  --tm-teal-rgb: 240, 138, 64; --tm-teal-tint: #3a2617; --tm-teal-edge: #6e4526; --tm-logo: #ef7015; --tm-chart: #f08a40;
+  --tm-teal-soft: rgba(245, 154, 87, 0.14);
+}
+html[data-accent="charcoal"] { --tm-splash: #3c4653; }
+html[data-accent="charcoal"]:not([data-theme="dark"]) {
+  --tm-teal: #3c4653; --tm-teal-strong: #3c4653; --tm-on-teal: #ffffff; --tm-teal-dark: #262d36; --tm-teal-mid: #3c4653;
+  --tm-teal-rgb: 60, 70, 83; --tm-teal-tint: #f2f4f7; --tm-teal-edge: #c8ced6; --tm-logo: #3c4653; --tm-chart: #3c4653;
+  --tm-teal-soft: rgba(60, 70, 83, 0.10);
+}
+html[data-accent="charcoal"][data-theme="dark"] {
+  --tm-teal: #c3ccd6; --tm-teal-strong: #d5dbe2; --tm-on-teal: #161b21; --tm-teal-dark: #d5dbe2; --tm-teal-mid: #aeb8c4;
+  --tm-teal-rgb: 174, 184, 196; --tm-teal-tint: #262d36; --tm-teal-edge: #465160; --tm-logo: #c3ccd6; --tm-chart: #aeb8c4;
+  --tm-teal-soft: rgba(195, 204, 214, 0.14);
+}
+/* The logo takes the theme colour; "trackmate" under it is cut from the original picture, so the lettering is unchanged */
+.header-logo { display: block; height: 28px; width: 34px; fill: var(--tm-logo); }
+.welcome-logo { position: relative; aspect-ratio: 417 / 415; height: auto; }
+.welcome-logo svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--tm-logo); }
+.welcome-logo .logo-word { position: absolute; left: 27.818%; width: 50.36%; top: 80%; height: 9.398%; background: var(--tm-wordmark);
+  -webkit-mask: url(../assets/wordmark.png) center / 100% 100% no-repeat; mask: url(../assets/wordmark.png) center / 100% 100% no-repeat; }
+/* Colour theme picker (option A): five circles with their names */
+.tp-circles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.tp-c { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0; font: inherit; cursor: pointer; color: var(--tm-text); min-height: 44px; }
+.tp-dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--sw); color: var(--tm-on-teal); }
+.tp-dot svg { width: 18px; height: 18px; }
+.tp-c[aria-checked="true"] .tp-dot { box-shadow: 0 0 0 3px var(--tm-card), 0 0 0 5px var(--sw); }
+.tp-name { font-size: 11.5px; color: var(--tm-muted); white-space: nowrap; }
+.tp-c[aria-checked="true"] .tp-name { color: var(--tm-text); font-weight: 700; }
+.tp-c:focus-visible { outline: none; }
+.tp-c:focus-visible .tp-dot { outline: 3px solid rgba(var(--tm-teal-rgb), 0.45); outline-offset: 5px; }
+/* Ticked sets keep the theme colour in dark mode too (the grey tick-box rule from 6.4.13 was covering it there) */
+html[data-theme="dark"] .set-tick[aria-pressed="true"] { background: var(--tm-teal-strong); border-color: var(--tm-teal-strong); color: var(--tm-on-teal); }
+/* "Review weeks and days": the darker shade, so it reads on its tinted bar in every theme */
+.wo-review-bar { color: var(--tm-teal-dark); }
