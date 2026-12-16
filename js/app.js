@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.5.1";
+  const VERSION = "6.5.2";
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
@@ -599,8 +599,8 @@
             (upnextOpen ? "Hide all exercises" : "Preview all exercises") + ICON.down + "</button>" +
             (upnextOpen ? '<ol class="upnext-list" id="upnext-list">' + plan.items.map((it) => '<li><div class="upnext-row"><span class="upnext-ex">' + esc(it.exercise) + '</span><span class="upnext-dose">' + esc(itemSummary(it)) + "</span></div></li>").join("") + "</ol>" : "")
           : "";
-        upnext = '<section class="card" aria-label="Up next">' +
-          '<div><span class="upnext-label">UP NEXT</span><p class="upnext-prog">' + esc(p.name) + " · Week " + n.week + " of " + p.weekCount + "</p></div>" +
+        upnext = '<section class="card card--upnext" aria-label="Up next">' +
+          '<div><span class="upnext-label">UP NEXT</span><p class="upnext-prog">' + esc(p.name) + '</p><p class="upnext-prog">Week ' + n.week + " of " + p.weekCount + "</p></div>" +
           '<div><h2 class="upnext-title">Day ' + (n.day + 1) + " — " + esc(titleParts(plan.title)[0]) + "</h2>" +
           (titleParts(plan.title)[1] ? '<p class="upnext-sub">' + esc(titleParts(plan.title)[1]) + "</p>" : "") +
           (count ? "" : '<p class="muted small" style="margin:4px 0 0">No exercises yet</p>') + "</div>" +

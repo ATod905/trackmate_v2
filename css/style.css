@@ -735,3 +735,7 @@ html[data-theme="dark"] .hist-series--done { border-color: #2f5f63; }
 .footer-version { color: #136f78; font-weight: 600; }
 html[data-theme="dark"] .footer-version { color: #5cc7cc; }
 .footer-copy { font-size: 11px; }
+
+/* ---------- 6.5.2: Up next stands out with a thicker teal border ---------- */
+.card--upnext { border: 3px solid var(--tm-teal); }
+.upnext-prog + .upnext-prog { margin-top: 0; }
