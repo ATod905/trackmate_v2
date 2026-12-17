@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.6.8 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.6.9 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -874,3 +874,20 @@ html[data-theme="dark"] .btn-gold { background: #4a3a0c; border-color: #c99a00; 
 .btn-grey { background: var(--tm-card); border: 1.5px solid #8f99a5; color: #56606c; }
 html[data-theme="dark"] .btn-grey { background: var(--tm-card); border-color: #6f7a88; color: #c3ccd6; }
 .btn-with-pill { gap: 10px; }
+
+/* ================= 6.6.9 =================
+   Use this: a darker shade of the app colour (close in darkness to the grey Edit and Preview),
+   and the same 1.5px edge as them. Import a Program from a Friend: orange text.
+   The program in use gets the same border as the Up next card on Home.
+   The 1RM button: words centred like the other buttons, pill on the right (inline on very narrow phones). */
+.btn-use { border-width: 1.5px; color: var(--tm-teal-dark); border-color: var(--tm-teal); border-color: color-mix(in srgb, var(--tm-teal) 70%, var(--tm-teal-dark)); }
+html[data-theme="dark"] .btn-use { color: var(--tm-teal); border-color: var(--tm-teal); }
+.btn-gold { color: #b45309; }
+html[data-theme="dark"] .btn-gold { color: #f8b26a; }
+.prog-card--active { border: 3px solid var(--tm-teal); }
+.btn-with-pill { position: relative; justify-content: center; padding-left: 92px; padding-right: 92px; }
+.btn-with-pill .menu-pill { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 11px; padding: 3px 8px; }
+@media (max-width: 349px) {   /* very narrow phones: pill just after the words */
+  .btn-with-pill { padding-left: 14px; padding-right: 14px; }
+  .btn-with-pill .menu-pill { position: static; transform: none; margin-left: 8px; }
+}

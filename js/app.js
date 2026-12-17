@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.6.8 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.6.9 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -14,10 +14,13 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.6.8";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
+  const VERSION = "6.6.9";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
   /* What's New: newest first. Add an entry when an update brings something people will notice;
      the dot and "New" pill appear until they open the page. Plain words, one short line each. */
   const WHATS_NEW = [
+    { v: "6.6.9", date: "17 Dec 2026", items: [
+      "Programs: the one you're using has a teal border, like Up next on Home.",
+      "Small touches to buttons in Programs and Settings."] },
     { v: "6.6.8", date: "17 Dec 2026", items: [
       "A slightly lighter teal throughout the app.",
       "Programs: Use this, Edit and Preview are outlined buttons with a white centre."] },
@@ -636,7 +639,7 @@
         '<p class="muted small" style="margin:-6px 0 0">' + (phased ? g.phases.length + " phases · " + b.weekCount + " weeks each" : b.weekCount + " weeks") + " · " + plural(b.dayCount, "day") + " a week</p>" +
         '<p class="small" style="margin:0">' + esc(b.about) + "</p>" +
         '<div class="prog-actions">' +
-        '<button class="btn btn-outline btn-pill btn-small" data-act="use-builtin" data-g="' + esc(g.id) + '">Use this</button>' +
+        '<button class="btn btn-outline btn-use btn-pill btn-small" data-act="use-builtin" data-g="' + esc(g.id) + '">Use this</button>' +
         '<button class="btn btn-grey btn-pill btn-small" data-act="preview" data-key="' + b.key + '">Preview</button>' +
         '<span class="spacer"></span>' +
         '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-dir="-1" aria-label="Move ' + esc(g.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
@@ -791,7 +794,7 @@
         '<p class="hint" style="margin:0">A backup is one file with your profile, settings, programs and every workout you\'ve logged. ' + (isIOS() ? "Choose <strong>Save to Files</strong> (or iCloud Drive), or email it to yourself." : "It goes into your <strong>Downloads</strong> folder. Copy it to Google Drive or email it to yourself, so it\'s safe if you lose your phone.") +
         " Restoring replaces what\'s on this phone with the backup. The spreadsheet is a copy of your workouts to look at in Excel, Google Sheets or Numbers; it isn\'t a backup.</p></section>" +
         '<p class="section-label">Programs from friends</p>' +
-        '<section class="card"><p class="small" style="margin:0">Got a program file from a friend? Save it to your phone, then tap below.</p>' +
+        '<section class="card"><p class="small" style="margin:0">Got a program file from a friend?<br>Save it to your phone, then tap below.</p>' +
         '<button class="btn btn-teal btn-block" data-act="import-prog">Import a Program from a Friend</button>' +
         '<p class="hint" style="margin:0">To send one of yours, open it in <strong>Programs</strong> and tap <strong>Save or Send Program</strong>.</p></section>' +
         '<button class="btn btn-danger btn-block" data-act="reset-all">Reset All Data</button>' +
@@ -819,12 +822,12 @@
       const list = programmeList();
       const cards = list.map((p, i) => {
         const active = p.id === state.activeId;
-        return '<section class="card prog-card">' +
+        return '<section class="card prog-card' + (active ? " prog-card--active" : "") + '">' +
           '<div class="card-row"><h2 class="prog-name">' + esc(p.name) + "</h2>" + (active ? '<span class="badge">In use</span>' : "") + "</div>" +
           '<p class="muted small" style="margin:-6px 0 0">' + fmtWeeksDays(p) + " · edited " + since(p.updatedAt) + "</p>" +
           '<div class="prog-actions">' +
           (active ? '<button class="btn btn-teal btn-pill btn-small" data-act="open-prog" data-pid="' + p.id + '">Open</button>'
-                  : '<button class="btn btn-outline btn-pill btn-small" data-act="use-prog" data-pid="' + p.id + '">Use this</button>' +
+                  : '<button class="btn btn-outline btn-use btn-pill btn-small" data-act="use-prog" data-pid="' + p.id + '">Use this</button>' +
                     '<button class="btn btn-grey btn-pill btn-small" data-act="open-prog" data-pid="' + p.id + '">Edit</button>') +
           '<span class="spacer"></span>' +
           '<button class="icon-btn" data-act="move-prog" data-pid="' + p.id + '" data-dir="-1" aria-label="Move ' + esc(p.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
