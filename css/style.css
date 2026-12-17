@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.6.3 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.6.6 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -840,3 +840,23 @@ html[data-theme="dark"] .menu-pill--new { background: #4a3a0c; color: #f7d774; }
 .wn-latest { margin-left: auto; align-self: center; }
 .wn-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
 .wn-list li + li { margin-top: 4px; }
+
+/* ================= 6.6.4: Workout summary ================= */
+.sum-kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tm-teal); margin: 0; }
+.sheet .sum-title { font-size: 21px; letter-spacing: -0.01em; }
+.sum-sub { font-size: 13px; font-weight: 600; color: var(--tm-muted); margin-top: -6px !important; }
+.sum-where { margin-top: -4px !important; }
+.sum-stats { display: grid; gap: 6px; text-align: center; background: var(--tm-teal-tint); border-radius: 14px; padding: 12px 6px; }
+.sum-stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--tm-text); }
+.sum-stat span { font-size: 11.5px; color: var(--tm-muted); }
+.sum-head { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tm-muted); margin: 4px 0 0; }
+.sum-bests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.35; }
+.sum-bests li { display: flex; gap: 10px; align-items: flex-start; }
+.sum-star { color: #e0a800; font-size: 15px; line-height: 1.25; flex: none; }
+.sum-next { font-size: 14px; border-top: 1px solid var(--tm-border); padding-top: 12px; }
+
+/* ================= 6.6.5: note after a long break ================= */
+.away-card { position: relative; gap: 6px; padding-right: 48px; font-size: 14px; line-height: 1.45; }
+.away-card p { margin: 0; }
+.away-close { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; border-radius: 12px; color: var(--tm-muted); cursor: pointer; }
+.away-close:focus-visible { outline: 2px solid var(--tm-teal); outline-offset: 1px; }

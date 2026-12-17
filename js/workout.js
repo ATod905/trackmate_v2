@@ -232,11 +232,144 @@
     return { mode: mode, points: points };
   }
 
+  /*
+   Personal bests for the workout just finished, compared with every other workout logged
+   (all programs), for the same exercise on the same equipment (dumbbells per hand aren't
+   compared with a barbell). Nothing counts the first time an exercise is done.
+   - Weights: heaviest set ever; otherwise more reps than ever at that weight or heavier.
+   - Bodyweight: most reps ever (against earlier bodyweight sets).
+   - Steps (carries) only count for weight; holds, stretches and cardio aren't included.
+   One best per exercise, in the order of the day.
+  */
+  function bests(programmes, logs, cur, planFor, kindFor) {
+    const EPS = 1e-6, prev = {};
+    const tag = (ex, eq) => ex + "|" + (eq || "");
+    Object.keys(logs || {}).forEach((pid) => {
+      const p = programmes && programmes[pid];
+      Object.keys(logs[pid] || {}).forEach((k) => {
+        const lg = logs[pid][k];
+        if (!lg || (pid === cur.pid && k === key(cur.week, cur.day))) return;
+        const [w, d] = k.split("-").map(Number);
+        let plan = lg.plan;
+        if (!plan) { if (!p) return; try { plan = planFor(p, w, d); } catch (e) { return; } }
+        (plan.items || []).forEach((it) => {
+          const il = lg.items && lg.items[it.id];
+          if (!il || il.dnc || kindFor(it.exercise) !== "strength") return;
+          const t = tag(it.exercise, il.equipment || it.equipment);
+          (il.sets || []).slice(0, setsOf(it, "strength")).forEach((s) => {
+            if (isDone(s, "strength")) (prev[t] = prev[t] || []).push({ kg: s.kg || 0, reps: s.reps });
+          });
+        });
+      });
+    });
+    const out = [];
+    (cur.plan.items || []).forEach((it) => {
+      const il = cur.log && cur.log.items[it.id];
+      if (!il || il.dnc || kindFor(it.exercise) !== "strength") return;
+      const eq = il.equipment || it.equipment || null;
+      const today = (il.sets || []).slice(0, setsOf(it, "strength")).filter((s) => isDone(s, "strength")).map((s) => ({ kg: s.kg || 0, reps: s.reps }));
+      const before = prev[tag(it.exercise, eq)];
+      if (!today.length || !before || !before.length) return;
+      const steps = it.unit === "steps";
+      const base = { exercise: it.exercise, equipment: eq, item: it };
+      if (today.some((s) => s.kg > 0)) {
+        const top = today.reduce((b, s) => (s.kg > b.kg + EPS || (Math.abs(s.kg - b.kg) < EPS && s.reps > b.reps) ? s : b));
+        const maxKg = Math.max.apply(null, before.map((s) => s.kg));
+        if (top.kg > maxKg + EPS) { out.push(Object.assign(base, { type: "heaviest", kg: top.kg, reps: top.reps, prevKg: maxKg })); return; }
+        if (steps) return;
+        const byKg = today.filter((s) => s.kg > 0).sort((x, y) => y.kg - x.kg || y.reps - x.reps);
+        for (const s of byKg) {
+          const atOrAbove = before.filter((b) => b.kg >= s.kg - EPS);
+          if (!atOrAbove.length) continue;
+          const was = Math.max.apply(null, atOrAbove.map((b) => b.reps));
+          if (s.reps > was) { out.push(Object.assign(base, { type: "reps", kg: s.kg, reps: s.reps, prevReps: was })); return; }
+        }
+      } else {
+        if (steps) return;
+        const bw = before.filter((b) => !(b.kg > 0));
+        if (!bw.length) return;
+        const reps = Math.max.apply(null, today.map((s) => s.reps)), was = Math.max.apply(null, bw.map((b) => b.reps));
+        if (reps > was) out.push(Object.assign(base, { type: "reps", kg: 0, reps: reps, prevReps: was }));
+      }
+    });
+    return out;
+  }
+
+  /*
+   6.6.5: every logged set as spreadsheet rows (one row per set), oldest workout first, for
+   Settings › Export workouts. Weights in the person's own units. Exercises marked Did Not
+   Complete and whole days marked Did Not Complete get a row saying so.
+  */
+  const EXPORT_HEAD = ["Date", "Program", "Week", "Day", "Workout", "Exercise", "Equipment", "Set", "Weight", "Unit", "Reps", "Counted in",
+    "Each side", "Superset", "Minutes", "Seconds", "Incline %", "Effort", "Workout status", "Note"];
+  function exportRows(programmes, logs, planFor, kindFor, opt) {
+    const lb = opt && opt.lb, eqName = (opt && opt.equipName) || ((c) => c || "");
+    const two = (x) => String(x).padStart(2, "0");
+    const day = (ts) => { const d = new Date(ts); return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()); };
+    const w1 = (n) => Math.round(n * 10) / 10;
+    const list = [];
+    Object.keys(logs || {}).forEach((pid) => {
+      const p = programmes && programmes[pid];
+      Object.keys(logs[pid] || {}).forEach((k) => {
+        const lg = logs[pid][k], [w, d] = k.split("-").map(Number);
+        if (!lg) return;
+        let plan = lg.plan;
+        if (!plan) { if (!p) return; try { plan = planFor(p, w, d); } catch (e) { return; } }
+        const when = lg.completedAt || lg.dncAt || lg.lastAt || lg.startedAt;
+        if (!when) return;
+        list.push({ pid, p, w, d, lg, plan, when });
+      });
+    });
+    list.sort((x, y) => x.when - y.when);
+    const rows = [EXPORT_HEAD.slice()];
+    list.forEach(({ p, w, d, lg, plan, when }) => {
+      const status = lg.dnc ? "Did not complete" : lg.completedAt ? "Completed" : "In progress";
+      const head = [day(when), p ? p.name : "", w, d + 1, plan.title || "Day " + (d + 1)];
+      const before = rows.length;
+      (plan.items || []).forEach((it) => {
+        const il = lg.items && lg.items[it.id];
+        if (!il) return;
+        const kind = kindFor(it.exercise), eq = eqName(il.equipment || it.equipment);
+        const side = it.perSide ? "yes" : "";
+        let n = 0;
+        (il.sets || []).slice(0, setsOf(it, kind)).forEach((s, i) => {
+          if (!isDone(s, kind)) return;
+          n++;
+          const r = head.concat([it.exercise, eq, i + 1]);
+          if (kind === "cardio") r.push("", "", "", "", "", "", s.min, "", s.incline != null ? s.incline : "", s.intensity || "");
+          else if (kind === "timed") r.push("", "", "", "", side, "", "", s.sec, "", s.intensity || "");
+          else {
+            const kg = s.kg > 0 ? s.kg : null;
+            r.push(kg == null ? "" : w1(lb ? kg * 2.20462 : kg), kg == null ? "" : lb ? "lb" : "kg", s.reps, it.unit === "steps" ? "steps" : "reps", side, s.ss ? "yes" : "", "", "", "", "");
+          }
+          r.push(status, il.dnc ? "Did not complete" : "");
+          rows.push(r);
+        });
+        if (il.dnc && !n) rows.push(head.concat([it.exercise, eq, "", "", "", "", "", "", "", "", "", "", "", status, "Did not complete"]));
+      });
+      if (lg.dnc && rows.length === before) rows.push(head.concat(["", "", "", "", "", "", "", "", "", "", "", "", "", status, "Whole day marked Did not complete"]));
+    });
+    return rows;
+  }
+  /* Comma-separated text that Excel, Google Sheets and Numbers all open. Text that starts like a
+     formula (= + - @) gets a leading apostrophe so a spreadsheet shows it rather than runs it:
+     program names can come from a friend's file. The BOM makes Excel read the file as UTF-8. */
+  function toCSV(rows) {
+    const cell = (v) => {
+      if (v == null) return "";
+      if (typeof v === "number") return String(v);
+      let t = String(v);
+      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+      return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    };
+    return "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  }
+
   function deleteWorkout(logs, pid, week, day) {
     if (logs[pid]) delete logs[pid][key(week, day)];
   }
 
-  const api = { setsOf, seriesInfo, workoutsOf, exercisesLogged, progress, deleteWorkout, key, kindOf, isDone, getLog, ensureLog, itemLog, setSet, hasAnything, totals, elapsedSec, finishDuration, complete, unlock, lastTime, completedCount, lastCompletedAt };
+  const api = { exportRows, toCSV, bests, setsOf, seriesInfo, workoutsOf, exercisesLogged, progress, deleteWorkout, key, kindOf, isDone, getLog, ensureLog, itemLog, setSet, hasAnything, totals, elapsedSec, finishDuration, complete, unlock, lastTime, completedCount, lastCompletedAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TMLog = api;
 })(typeof window !== "undefined" ? window : globalThis);
