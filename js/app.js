@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.6.6 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.6.8 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -14,10 +14,19 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.6.6";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
+  const VERSION = "6.6.8";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
   /* What's New: newest first. Add an entry when an update brings something people will notice;
      the dot and "New" pill appear until they open the page. Plain words, one short line each. */
   const WHATS_NEW = [
+    { v: "6.6.8", date: "17 Dec 2026", items: [
+      "A slightly lighter teal throughout the app.",
+      "Programs: Use this, Edit and Preview are outlined buttons with a white centre."] },
+    { v: "6.6.7", date: "17 Dec 2026", items: [
+      "Fixed: pressing your phone's back button twice in a row no longer drops you out of the app. Back always steps back to Home first.",
+      "Home buttons reordered: Select or Import a Program comes first.",
+      "Settings shows whether you've done your 1RM Test, and Edit Current Program opens the one you're using.",
+      "Programs: a gold Import a Program from a Friend button, and calmer colours for the other buttons.",
+      "You can turn off the note after a long break in Settings."] },
     { v: "6.6.6", date: "17 Dec 2026", items: [
       "Import a Program from a Friend has its own place in Settings, and Home now says Select or Import a Program.",
       "Button names tidied up, like Start Workout and Back Up Everything."] },
@@ -326,27 +335,39 @@
     };
     if (route.name === "day" && name !== "day") leaveGuard(doGo); else doGo();
   }
-  /* Android's back button (and the browser's) used to leave TrackMate. While there is somewhere
-     to go back to inside the app (a screen, an open menu or pop-up), one extra history entry is kept;
-     the back button uses it up and TrackMate goes back a step itself. On Home with nothing open,
-     back leaves the app as usual. */
-  let guarded = false, skipPop = false, guardTimer = null;
-  function needGuard() { return route.name !== "home" || stack.length > 0 || !!sheet || !!document.getElementById("menu"); }
+  /* Android's back button (and the browser's).
+     6.6.7: one history entry for each level you can go back through (each screen deeper than Home,
+     an open menu, an open pop-up), added at the moment you tap into it. Chrome ignores history
+     entries a page adds without a fresh tap, and skips them on back, which used to throw people out
+     of the app on a second back press, so entries are never re-added after a back press: going
+     back just moves down one. When TrackMate goes back by itself (Done, the Back link, Home in the
+     menu), it moves the history back to match. On Home with nothing open, back leaves the app. */
+  let depth = 0, ignorePops = 0, guardTimer = null;
+  function levels() {
+    return Math.max(stack.length, route.name !== "home" ? 1 : 0) + (sheet ? 1 : 0) + (document.getElementById("menu") ? 1 : 0);
+  }
   function syncGuard() {
     clearTimeout(guardTimer);
     guardTimer = setTimeout(() => {                    // after the tap has finished changing things
       try {
-        if (needGuard() && !guarded) { history.pushState({ tm: 1 }, ""); guarded = true; }
-        else if (!needGuard() && guarded) { guarded = false; skipPop = true; history.back(); }
+        const want = levels();
+        if (want > depth) { while (depth < want) { depth++; history.pushState({ tmDepth: depth }, ""); } }
+        else if (want < depth) { const n = depth - want; depth = want; ignorePops++; history.go(-n); }
       } catch (e) { /* history not available: nothing to do */ }
     }, 0);
   }
   window.addEventListener("popstate", () => {
-    if (skipPop) { skipPop = false; return; }
-    guarded = false;
-    if (document.getElementById("menu")) closeMenu();
-    else if (sheet) closeSheet();
-    else if (route.name !== "home" || stack.length) back();
+    if (ignorePops) { ignorePops--; return; }
+    clearTimeout(guardTimer);
+    const now = (history.state && history.state.tmDepth) || 0;
+    const steps = Math.max(1, depth - now);
+    depth = now;
+    for (let i = 0; i < steps; i++) {
+      if (document.getElementById("menu")) closeMenu();
+      else if (sheet) closeSheet();
+      else if (route.name !== "home" || stack.length) back();
+      else break;
+    }
     syncGuard();
   });
   function back() {
@@ -377,7 +398,7 @@
   }
   function awayCard(p) {
     const last = lastWorkoutAt();
-    if (!last || state.awaySeenFor === last) return "";
+    if (!last || state.awaySeenFor === last || state.settings.awayNote === false) return "";
     const days = Math.floor((Date.now() - last) / 864e5);
     if (days < AWAY_DAYS) return "";
     return '<section class="card away-card" aria-label="Since your last workout"><button class="away-close" data-act="away-close" data-last="' + last + '" aria-label="Close">' + ICON.close + "</button>" +
@@ -615,8 +636,8 @@
         '<p class="muted small" style="margin:-6px 0 0">' + (phased ? g.phases.length + " phases · " + b.weekCount + " weeks each" : b.weekCount + " weeks") + " · " + plural(b.dayCount, "day") + " a week</p>" +
         '<p class="small" style="margin:0">' + esc(b.about) + "</p>" +
         '<div class="prog-actions">' +
-        '<button class="btn btn-teal btn-pill btn-small" data-act="use-builtin" data-g="' + esc(g.id) + '">Use this</button>' +
-        '<button class="btn btn-outline btn-pill btn-small" data-act="preview" data-key="' + b.key + '">Preview</button>' +
+        '<button class="btn btn-outline btn-pill btn-small" data-act="use-builtin" data-g="' + esc(g.id) + '">Use this</button>' +
+        '<button class="btn btn-grey btn-pill btn-small" data-act="preview" data-key="' + b.key + '">Preview</button>' +
         '<span class="spacer"></span>' +
         '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-dir="-1" aria-label="Move ' + esc(g.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
         '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-dir="1" aria-label="Move ' + esc(g.name) + ' down"' + (i === groups.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
@@ -710,9 +731,9 @@
         '<h1 class="welcome-title">' + (name ? "Welcome back, " + esc(name) + "!" : "Welcome!") + "</h1>" +
         '<p class="welcome-tagline">TrackMate: Your Training Buddy.</p>' +
         profileNudge + backupBanner() + iosTip() + awayCard(p) + (fresh && tm5 && tm5.found ? importCard : "") + upnext +
-        '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">' + (state.profile.name ? "Edit Profile &amp; Preferences" : "Set Up Profile &amp; Preferences") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="programmes">Select or Import a Program</button>' +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="history">Past Workouts &amp; Progress</button>' +
+        '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">' + (state.profile.name ? "Edit Profile &amp; Preferences" : "Set Up Profile &amp; Preferences") + "</button>" +
         (fresh && !(tm5 && tm5.found) ? importCard : "") +
         '<p class="footer-note"><span class="footer-version">Version ' + VERSION + '</span><br><span class="footer-copy">© ' +
         new Date().getFullYear() + " TrackMate. All rights reserved.</span></p></main>";   // the year moves on by itself each 1 January
@@ -754,8 +775,10 @@
         '<section class="card"><div class="field"><span class="field-label">Units</span><div class="segmented">' + seg("units", "metric", "kg", s.units) + seg("units", "imperial", "lb", s.units) + "</div></div>" +
         settingsToggles(true) + "</section>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="profile">Edit Profile &amp; Preferences</button>' +
-        '<button class="btn btn-outline btn-block" data-act="go" data-to="onerm">' + (Object.keys(state.oneRM).length ? "Retest my 1RM" : "Do a 1RM Test") + "</button>" +
-        '<button class="btn btn-outline btn-block" data-act="edit-active"' + (p ? "" : " disabled") + ">" + (p ? "Edit Program: " + esc(p.name) : "Edit Program (none in use yet)") + "</button>" +
+        (Object.keys(state.oneRM).length
+          ? '<button class="btn btn-outline btn-block btn-with-pill" data-act="go" data-to="onerm" aria-label="Retest My 1RM, completed">Retest My 1RM<em class="menu-pill menu-pill--done">Completed</em></button>'
+          : '<button class="btn btn-outline btn-block btn-with-pill" data-act="go" data-to="onerm" aria-label="Do a 1RM Test, not done yet">Do a 1RM Test<em class="menu-pill">Not done yet</em></button>') +
+        '<button class="btn btn-outline btn-block" data-act="edit-active"' + (p ? "" : " disabled") + ">" + (p ? "Edit Current Program" : "Edit Current Program (none in use yet)") + "</button>" +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="equipment">Equipment Key</button>' +
         '<button class="btn btn-outline btn-block" data-act="go" data-to="help">Help &amp; FAQ</button>' +
         '<p class="section-label">Your data</p>' +
@@ -801,8 +824,8 @@
           '<p class="muted small" style="margin:-6px 0 0">' + fmtWeeksDays(p) + " · edited " + since(p.updatedAt) + "</p>" +
           '<div class="prog-actions">' +
           (active ? '<button class="btn btn-teal btn-pill btn-small" data-act="open-prog" data-pid="' + p.id + '">Open</button>'
-                  : '<button class="btn btn-teal btn-pill btn-small" data-act="use-prog" data-pid="' + p.id + '">Use this</button>' +
-                    '<button class="btn btn-outline btn-pill btn-small" data-act="open-prog" data-pid="' + p.id + '">Edit</button>') +
+                  : '<button class="btn btn-outline btn-pill btn-small" data-act="use-prog" data-pid="' + p.id + '">Use this</button>' +
+                    '<button class="btn btn-grey btn-pill btn-small" data-act="open-prog" data-pid="' + p.id + '">Edit</button>') +
           '<span class="spacer"></span>' +
           '<button class="icon-btn" data-act="move-prog" data-pid="' + p.id + '" data-dir="-1" aria-label="Move ' + esc(p.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
           '<button class="icon-btn" data-act="move-prog" data-pid="' + p.id + '" data-dir="1" aria-label="Move ' + esc(p.name) + ' down"' + (i === list.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
@@ -811,7 +834,7 @@
       return '<main class="screen">' + header(true) +
         '<h1 class="screen-title">Programs</h1><p class="screen-subtitle">Build your own, or bring in a program someone shared with you.</p>' +
         '<button class="btn btn-teal btn-block" data-act="new-prog">Create Your Program</button>' +
-        '<button class="btn btn-outline btn-block" data-act="import-prog">Import a Program from a Friend</button>' +
+        '<button class="btn btn-gold btn-block" data-act="import-prog">Import a Program from a Friend</button>' +
         (cards ? '<p class="section-label">Your programs</p>' + cards : '<section class="card"><p class="muted" style="margin:0">You haven\'t built a program yet. Tap <strong>Create Your Program</strong> to start.</p></section>') +
         '<p class="section-label">Built-in programs</p>' + builtinCards() +
         '<p class="hint" style="margin:0">Got a program from a friend? Save the file they sent, then tap <strong>Import a Program from a Friend</strong> and choose it.</p>' +
@@ -1176,7 +1199,8 @@
       themePicker() +
       '<div class="field"><span class="field-label">Rest timer after each set</span><div class="segmented seg-rest">' +
       [[0, "Off"], [30, "30 s"], [60, "1 min"], [90, "90 s"], [120, "2 min"], [180, "3 min"]].map(([v, l]) => '<button type="button" data-act="setting" data-key="restSec" data-val="' + v + '" aria-pressed="' + (Number(s.restSec) === v) + '">' + l + "</button>").join("") + "</div></div>" +
-      (inSettings ? '<p class="hint" style="margin:0">Suggested weights come from last week\'s sets, your 1RM test or your profile. Each exercise says which.</p>' : "");
+      '<div class="switch-row"><span>Note after a long break</span><label class="switch"><input type="checkbox" data-act="toggle" data-key="awayNote"' + (s.awayNote !== false ? " checked" : "") + ' aria-label="Note after a long break"><span></span></label></div>' +
+      (inSettings ? '<p class="hint" style="margin:0">Suggested weights come from last week\'s sets, your 1RM test or your profile. Each exercise says which. The note after a long break shows on Home when it\'s been 3 weeks or more since your last workout.</p>' : "");
   }
 
   function render() {
@@ -2846,6 +2870,7 @@
   }
 
   /* ================= Start ================= */
+  depth = (history.state && history.state.tmDepth) || 0;   // reopened partway down: the first sync tidies up
   applyTheme();
   /* TrackMate 5's "Move to TrackMate 6" opens TrackMate 6 at #import */
   if (location.hash === "#import") {

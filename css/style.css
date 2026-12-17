@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.6.6 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.6.8 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -13,12 +13,16 @@
 /* ---------- Colours (TrackMate 5 palette) ---------- */
 :root {
   /* The app colour. "teal" in these names means "the chosen colour theme": Teal, Blue, Purple, Orange or Charcoal (6.6.0) */
-  --tm-teal: #1f9aa0;             /* links, labels, icons, borders */
-  --tm-teal-strong: #1f9aa0;      /* buttons and ticks: the TrackMate teal, same as TrackMate 5 */
+  /* 6.6.8: Aleks chose a slightly lighter teal for the app itself (#2aa6ac, the shade dark mode
+     uses for icons). Readability of white text on it is 2.9:1, a little under TrackMate 5's
+     #1f9aa0 (3.4:1), accepted knowingly. The home-screen icon, opening splash, phone bars and
+     the chart line keep #1f9aa0. */
+  --tm-teal: #2aa6ac;             /* links, labels, icons, borders */
+  --tm-teal-strong: #2aa6ac;      /* buttons and ticks */
   --tm-on-teal: #ffffff;          /* text and switch knobs on --tm-teal-strong */
   --tm-teal-dark: #136f78;        /* darker text: pills, the version number */
-  --tm-teal-mid: #1f9aa0;         /* icons and borders that need a little less punch in dark mode */
-  --tm-teal-rgb: 31, 154, 160;    /* for see-through tints */
+  --tm-teal-mid: #2aa6ac;         /* icons and borders that need a little less punch in dark mode */
+  --tm-teal-rgb: 42, 166, 172;    /* for see-through tints */
   --tm-teal-tint: #eef8f8;        /* very light fills (completed programmes) */
   --tm-teal-edge: #a8d8da;        /* light borders */
   --tm-logo: #27a9a7;
@@ -860,3 +864,13 @@ html[data-theme="dark"] .menu-pill--new { background: #4a3a0c; color: #f7d774; }
 .away-card p { margin: 0; }
 .away-close { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; border-radius: 12px; color: var(--tm-muted); cursor: pointer; }
 .away-close:focus-visible { outline: 2px solid var(--tm-teal); outline-offset: 1px; }
+
+/* ================= 6.6.7: Programs colours, 1RM pill in Settings =================
+   Gold for Import a Program from a Friend (stands out in every theme); grey for Edit and
+   Preview, so the app's colour is kept for Create, Open and Start. */
+.btn-gold { background: #fbe7a6; border: 1.5px solid #e0a800; color: #5c4300; }
+html[data-theme="dark"] .btn-gold { background: #4a3a0c; border-color: #c99a00; color: #f7d774; }
+/* 6.6.8: white inside (like Use this) and a lighter grey, still clear against white */
+.btn-grey { background: var(--tm-card); border: 1.5px solid #8f99a5; color: #56606c; }
+html[data-theme="dark"] .btn-grey { background: var(--tm-card); border-color: #6f7a88; color: #c3ccd6; }
+.btn-with-pill { gap: 10px; }
