@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.7.2 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.7.3 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -14,10 +14,12 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.7.2";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
+  const VERSION = "6.7.3";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
   /* What's New: newest first. Add an entry when an update brings something people will notice;
      the dot and "New" pill appear until they open the page. Plain words, one short line each. */
   const WHATS_NEW = [
+    { v: "6.7.3", date: "30 Dec 2026", items: [
+      "On Programs, tap Completed programs, Built-in programs or Requests to fold that section away, and tap again to open it. TrackMate remembers your choice."] },
     { v: "6.7.2", date: "30 Dec 2026", items: [
       "Programs now shows Current programs and Completed programs. A program you've finished gets a gold border and a small trophy.",
       "Summer Training - LD and Rehab - GM have moved to a new Requests section at the bottom.",
@@ -298,6 +300,15 @@
     state.order = [id].concat(state.order.filter((x) => x !== id));   // last used moves to the top
     state.programmes[id].lastUsedAt = Date.now();
     save();
+  }
+  /* 6.7.3: Completed, Built-in and Requests fold away by tapping their title. Open at first; each person's choice is remembered. */
+  const CHEV = '<svg class="fold-chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+  function isFolded(key) { return Array.isArray(state.folded) && state.folded.includes(key); }
+  function foldSection(key, title, count, body) {
+    const shut = isFolded(key);
+    return '<button class="fold-head' + (shut ? "" : " open") + '" data-act="fold" data-sec="' + key + '" aria-expanded="' + !shut + '" aria-controls="fold-' + key + '">' +
+      '<span class="section-label">' + esc(title) + (shut ? '<span class="fold-count"> · ' + count + "</span>" : "") + "</span>" + CHEV + "</button>" +
+      '<div class="fold-body" id="fold-' + key + '"' + (shut ? " hidden" : "") + ">" + body + "</div>";
   }
   /* Completed: every workout in it is done (or marked did not complete), as in Past Workouts */
   function progDone(p) { return Boolean(nextUp(p).finished); }
@@ -1102,9 +1113,9 @@
         '<p class="section-label">Current programs</p>' +
         (cards || (doneCards ? '<section class="card"><p class="muted" style="margin:0">No program on the go. Choose one below, or tap <strong>Create Your Program</strong>.</p></section>'
                              : '<section class="card"><p class="muted" style="margin:0">You haven\'t built a program yet. Tap <strong>Create Your Program</strong> to start.</p></section>')) +
-        (doneCards ? '<p class="section-label">Completed programs</p>' + doneCards : "") +
-        '<p class="section-label">Built-in programs</p>' + builtinCards(false) +
-        (builtinCards(true) ? '<p class="section-label">Requests</p>' + builtinCards(true) : "") +
+        (doneCards ? foldSection("done", "Completed programs", finished.length, doneCards) : "") +
+        foldSection("builtin", "Built-in programs", builtinGroups().filter((g) => !g.request).length, builtinCards(false)) +
+        (builtinCards(true) ? foldSection("req", "Requests", builtinGroups().filter((g) => g.request).length, builtinCards(true)) : "") +
         '<p class="hint" style="margin:0">Got a program from a friend? Save the file they sent, then tap <strong>Import a Program from a Friend</strong> and choose it.</p>' +
         '<input type="file" id="import-file" hidden></main>';
     },
@@ -3006,6 +3017,13 @@
     "use-builtin-key": (el) => { const b = builtin(el.dataset.key); if (b) startBuiltin(b); },
     preview: (el) => { const p = { key: el.dataset.key }; if (route.name === "preview") { route.params = p; render(); window.scrollTo(0, 0); } else go("preview", p); },
     "preview-week": (el) => { route.params = Object.assign({}, route.params, { week: Number(el.dataset.w) }); rerenderKeep(); },
+    fold: (el) => {
+      const key = el.dataset.sec;
+      const f = Array.isArray(state.folded) ? state.folded.filter((k) => k !== key) : [];
+      if (!isFolded(key)) f.push(key);
+      state.folded = f; save(); rerenderKeep();
+      const head = document.querySelector('.fold-head[data-sec="' + key + '"]'); if (head) head.focus({ preventScroll: true });
+    },
     "move-builtin": (el) => {
       // Moves within its own list (built-in programs or Requests): swap with the neighbour in that list
       const all = builtinGroups(), ids = all.map((g) => g.id);
