@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.7.0 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.7.1 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -14,10 +14,13 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.7.0";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
+  const VERSION = "6.7.1";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
   /* What's New: newest first. Add an entry when an update brings something people will notice;
      the dot and "New" pill appear until they open the page. Plain words, one short line each. */
   const WHATS_NEW = [
+    { v: "6.7.1", date: "30 Dec 2026", items: [
+      "Use Your Own AI now asks the AI to put its answer in a code box, so its Copy button keeps every line.",
+      "If an answer still pastes as one long paragraph, TrackMate now splits it back into days and exercises."] },
     { v: "6.7.0", date: "18 Dec 2026", items: [
       "Two new ways to make a program: tap Create Your Program, then Type or Say It, or Use Your Own AI.",
       "Type or Say It: write or dictate your workout as a list, like Squat 4x8 80kg, and TrackMate turns it into a program.",
@@ -441,6 +444,7 @@
     return state.settings.ai;
   }
   const AI_FORMAT = "Day 1 Upper\nBarbell Bench Press 3x8-10\nSeated Cable Row 3x10-12\nPlank 3x45s\n\nDay 2 Lower\nBack Squat 4x6-8\nDumbbell Walking Lunge 3x10 each side\nTreadmill Walk 20 min";
+  const CODE_RULE = "Put the whole program in one code block (```), so every line stays separate when I copy it. Nothing else inside the block: no headings, notes, warm-up text or explanations.";
   function aiRequest() {
     const a = aiPrefs(), lb = units() === "imperial";
     const rules = [
@@ -450,12 +454,12 @@
     ];
     if (draft.aiMode === "photo") {
       return "Read the workout in the photo or screenshot I've attached and write it out for the TrackMate app.\n\n" +
-        "Write it exactly in this format, with nothing else before or after it:\n\n" + AI_FORMAT + "\n\nRules:\n- " +
+        "Write it exactly in this format, inside one code block:\n\n" + AI_FORMAT + "\n\nRules:\n- " +
         rules.concat([
           "Copy the exercises, sets and reps you can see. Keep weights if they're shown, like 60kg" + (lb ? " or 135lb" : "") + ".",
           "Use the usual name for each exercise, like Barbell Bench Press or Dumbbell Lateral Raise.",
           "If something can't be read, leave it out rather than guess.",
-          "No headings, notes, explanations or formatting."
+          CODE_RULE
         ]).join("\n- ");
     }
     const eqName = { DB: "dumbbells", BB: "a barbell and rack", KB: "kettlebells", CBL: "cables and machines", BND: "resistance bands", BW: "just my bodyweight" };
@@ -469,12 +473,12 @@
       "- Main goal: " + goal + ". I have " + level + ".\n" +
       "- Equipment I have: " + equip + ".\n" +
       (a.avoid.trim() ? "- Please avoid: " + a.avoid.trim() + ".\n" : "") +
-      "\nWrite it for the TrackMate app, exactly in this format, with nothing else before or after it:\n\n" + AI_FORMAT + "\n\nRules:\n- " +
+      "\nWrite it for the TrackMate app, exactly in this format, inside one code block:\n\n" + AI_FORMAT + "\n\nRules:\n- " +
       rules.concat([
         "Write each day once: every week repeats the same days.",
         "Don't include weights. TrackMate suggests them.",
         "Where you can, use exercise names from this list: " + names.join(", ") + ".",
-        "No headings, notes, warm-up text, explanations or formatting."
+        CODE_RULE
       ]).join("\n- ");
   }
   function copyText(text, done) {
@@ -517,8 +521,8 @@
   /* Text → draft.result: days with matched exercises */
   function readDraft(text) {
     const imperial = units() === "imperial";
-    const r = R.parse(text, { imperial: imperial });
     const lib = allExercises();
+    const r = R.parse(text, { imperial: imperial, lib: lib });
     r.days.forEach((day) => day.lines.forEach((l) => {
       const m = R.match(l.name, lib);
       l.status = m.status; l.options = m.options; l.exercise = m.status === "none" ? null : m.exercise;
@@ -996,7 +1000,7 @@
           ? '<section class="card"><ol class="ai-steps">' +
               "<li><span>1</span><span>Tap <strong>Copy Request</strong>.</span></li>" +
               "<li><span>2</span><span>Open Claude, ChatGPT or Gemini. Paste it and add your photo or screenshot.</span></li>" +
-              "<li><span>3</span><span>Copy its answer.</span></li>" +
+              "<li><span>3</span><span>Tap the <strong>Copy</strong> button on its answer's code box.</span></li>" +
               "<li><span>4</span><span>Come back and tap <strong>Paste the Answer</strong>. You'll check it before anything is saved.</span></li></ol></section>" +
             '<p class="cp-note">Your photo goes to the AI app you choose, never to TrackMate.</p>'
           : '<section class="card ai-form">' +
@@ -1009,6 +1013,7 @@
               q("Anything to avoid? (optional)", '<input class="input" id="ai-avoid" maxlength="120" placeholder="For example bad left knee, no jumping" value="' + esc(a.avoid) + '">') +
             "</section>") +
         '<button class="btn btn-teal btn-block" data-act="ai-copy">Copy Request</button>' +
+        (draft.aiMode === "photo" ? "" : '<p class="hint ai-hint">When the AI answers, tap the <strong>Copy</strong> button on its code box, then come back here.</p>') +
         '<button class="btn btn-outline btn-block" data-act="ai-paste">Paste the Answer</button>' +
         '<details class="card ai-show"><summary>What the request says</summary><pre class="ai-pre">' + esc(aiRequest()) + "</pre></details>" +
         "</main>";

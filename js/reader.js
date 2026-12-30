@@ -141,8 +141,60 @@
    Lines before any heading go in Day 1. Blank lines don't start a new day unless the text has no headings at all
    and is split into blocks by blank lines.
   */
+  /*
+   Some AI apps show their answer as formatted text, and copying it can lose the line breaks:
+   "Day 1 Upper Push Barbell Bench Press 3x8-10 Incline Dumbbell Press 3x10-12 ...". Split such a row back up:
+   a new row after each dose (3x8-10, 3x45s, 20 min, with any "each side" or weight after it) and before each "Day N".
+   A "Day N" row that ran into its first exercise is split between the day's name and the exercise, using the
+   exercise list when the app passes it (opts.lib).
+  */
+  const DOSE = /\b\d{1,2}\s*x\s*(?:\d{1,3}(?:\s*-\s*\d{1,3})?|max|amrap)(?:\s*(?:s|secs?|seconds|mins?|minutes|reps?|m|steps))?\b(?:\s*(?:each|per)\s+(?:side|leg|arm)|\s*\/\s*(?:side|leg|arm))?(?:\s*(?:@\s*)?\d+(?:\.\d+)?\s*(?:kgs?|lbs?)\b)?|\b\d{1,3}\s*(?:mins?|minutes)\b/gi;
+  const TITLE_WORDS = new Set(("upper lower push pull legs leg full body arms arm chest back shoulders shoulder core glutes glute abs " +
+    "biceps triceps hamstrings quads posterior anterior chain conditioning cardio strength hypertrophy power heavy light volume " +
+    "total mobility recovery active accessory accessories hiit focus focused workout session a b c and & + /").split(" "));
+  function unrun(rows, lib) {
+    const out = [];
+    rows.forEach((r) => {
+      const t = clean(r);
+      if (/^```/.test(t) || /^(?:plaintext|text|markdown|copy code|copy)$/i.test(t)) return;   // a code box and its labels
+      const doses = (t.match(DOSE) || []).length;
+      const midDay = /\S\s+day\s*\d{1,2}\b/i.test(t);
+      if (doses < 2 && !midDay) { out.push(r); return; }
+      let s = t.replace(/\s+(?=day\s*\d{1,2}\b)/gi, "\n");
+      s = s.replace(DOSE, (m) => m + "\n");
+      s.split("\n").map((x) => x.trim()).filter(Boolean).forEach((part) => {
+        const m = part.match(/^(day|d)\s*(\d{1,2})\b[\s:.,\-)]*(.*)$/i);
+        if (!m || !DOSE.test(m[3])) { DOSE.lastIndex = 0; out.push(part); return; }
+        DOSE.lastIndex = 0;
+        const rest = m[3], at = rest.search(new RegExp(DOSE.source, "i"));
+        const namePart = rest.slice(0, at).trim(), dose = rest.slice(at);
+        const colon = namePart.match(/^(.*?)\s*[:|]\s+(.+)$/);
+        if (colon) { out.push("Day " + m[2] + " " + colon[1]); out.push(colon[2] + " " + dose); return; }
+        const w = namePart.split(/\s+/).filter(Boolean);
+        let pick = 0;
+        if (lib && w.length > 1) {
+          const rank = { sure: 2, likely: 1, none: 0 };
+          const cands = [];
+          for (let i = 0; i < w.length; i++) {
+            const titleOk = w.slice(0, i).every((x) => TITLE_WORDS.has(x.toLowerCase().replace(/[^a-z&+\/]/g, "")));
+            if (!titleOk) break;
+            cands.push({ i: i, r: rank[match(w.slice(i).join(" "), lib).status] });
+          }
+          const best = Math.max.apply(null, cands.map((c) => c.r));
+          const top = cands.filter((c) => c.r === best);
+          pick = (top.find((c) => c.i >= 1) || top[0]).i;
+        } else if (!lib) {
+          while (pick < w.length - 1 && TITLE_WORDS.has(w[pick].toLowerCase())) pick++;
+        }
+        out.push("Day " + m[2] + (pick ? " " + w.slice(0, pick).join(" ") : ""));
+        out.push(w.slice(pick).join(" ") + " " + dose);
+      });
+    });
+    return out;
+  }
+
   function parse(text, opts) {
-    const rows = String(text || "").replace(/\r/g, "").split("\n");
+    const rows = unrun(String(text || "").replace(/\r/g, "").split("\n"), opts && opts.lib);
     const days = [];
     let cur = null, weeks = null;
     const notes = [];

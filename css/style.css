@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.7.0 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.7.1 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -938,3 +938,4 @@ html[data-theme="dark"] .cp-open { color: #f8b26a; }
 .ai-pre { white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--tm-muted); margin: 8px 0 0; max-height: 320px; overflow: auto; }
 .ai-copybox { min-height: 220px; font-size: 13px; }
 .cp-dose small.cp-drop { display: block; font-weight: 400; font-size: 11.5px; color: var(--tm-muted); white-space: normal; text-align: right; }
+.ai-hint { margin: -4px 2px 12px; text-align: center; }
