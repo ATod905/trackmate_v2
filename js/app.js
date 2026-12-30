@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.6.9 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.7.0 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -14,10 +14,15 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.6.9";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
+  const VERSION = "6.7.0";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
   /* What's New: newest first. Add an entry when an update brings something people will notice;
      the dot and "New" pill appear until they open the page. Plain words, one short line each. */
   const WHATS_NEW = [
+    { v: "6.7.0", date: "18 Dec 2026", items: [
+      "Two new ways to make a program: tap Create Your Program, then Type or Say It, or Use Your Own AI.",
+      "Type or Say It: write or dictate your workout as a list, like Squat 4x8 80kg, and TrackMate turns it into a program.",
+      "Use Your Own AI: copy a ready-made request into Claude, ChatGPT or Gemini to design a program or read a photo of one, then paste its answer back.",
+      "You check everything before it's saved, and weights you write become Week 1's suggestions."] },
     { v: "6.6.9", date: "17 Dec 2026", items: [
       "Programs: the one you're using has a teal border, like Up next on Home.",
       "Small touches to buttons in Programs and Settings."] },
@@ -74,6 +79,7 @@
   const STORE_KEY = "tm6.data";          // TrackMate 5 used "trackmate…" keys: they are never touched
   const M = window.TMModel;
   const SG = window.TMSuggest;
+  const R = window.TMReader;
   const L = window.TMLog;
   const $app = document.getElementById("app");
   const $overlay = document.getElementById("overlay-root");
@@ -408,6 +414,161 @@
       "<p>It's been " + awayFor(days) + " since your last workout." + (p ? " Your program is where you left off." : "") + "</p>" +
       '<p class="muted">After a long break, it\'s fine to go a little lighter for the first week.</p></section>';
   }
+  /* ================= 6.7.0: Type or Say It, Use Your Own AI ================= */
+  const draft = { text: "", weeks: 4, name: "", source: "typed", result: null };
+  function createHowSheet() {
+    const opt = (how, icon, title, body, rec) => '<button class="how-opt' + (rec ? " how-opt--rec" : "") + '" data-act="create-how" data-how="' + how + '">' +
+      '<span class="how-ico" aria-hidden="true">' + icon + "</span><span><b>" + title + "</b>" + (rec ? '<em class="how-rec">Recommended</em>' : "") + "<span>" + body + "</span></span></button>";
+    openSheet("<h2>Create Your Program</h2>" + '<p class="muted small" style="margin-top:-8px">How would you like to make it?</p>' +
+      opt("build", howIcon("pencil"), "Build It Step by Step", "Choose weeks, days and exercises yourself, one at a time.", true) +
+      opt("type", howIcon("mic"), "Type or Say It", "Write or dictate your workout as a list. TrackMate turns it into a program you can edit.") +
+      opt("ai", howIcon("spark"), "Use Your Own AI", "Copy a ready-made request into Claude, ChatGPT or Gemini to design a program or read a photo, then paste its answer here."), {
+      onAct(act, el) {
+        if (act !== "create-how") return false;
+        const how = el.dataset.how;
+        closeSheet();
+        if (how === "build") newProgrammeSheet();
+        else if (how === "type") { draft.source = "typed"; go("typein"); }
+        else go("ownai");
+        return true;
+      }
+    });
+  }
+  draft.aiMode = "design";
+  function aiPrefs() {
+    const d = { days: 4, weeks: 6, minutes: 45, goal: "muscle", level: "some", equip: ["DB", "BB", "CBL"], avoid: "" };
+    state.settings.ai = Object.assign(d, state.settings.ai || {});
+    return state.settings.ai;
+  }
+  const AI_FORMAT = "Day 1 Upper\nBarbell Bench Press 3x8-10\nSeated Cable Row 3x10-12\nPlank 3x45s\n\nDay 2 Lower\nBack Squat 4x6-8\nDumbbell Walking Lunge 3x10 each side\nTreadmill Walk 20 min";
+  function aiRequest() {
+    const a = aiPrefs(), lb = units() === "imperial";
+    const rules = [
+      "One exercise per line: the name, then sets x reps (a range like 8-12 is fine).",
+      "Use seconds for holds (Plank 3x45s), minutes for cardio (Treadmill Walk 20 min), and add \"each side\" for one-sided exercises.",
+      "Start each day with Day 1, Day 2 and so on, plus a short name, with a blank line between days."
+    ];
+    if (draft.aiMode === "photo") {
+      return "Read the workout in the photo or screenshot I've attached and write it out for the TrackMate app.\n\n" +
+        "Write it exactly in this format, with nothing else before or after it:\n\n" + AI_FORMAT + "\n\nRules:\n- " +
+        rules.concat([
+          "Copy the exercises, sets and reps you can see. Keep weights if they're shown, like 60kg" + (lb ? " or 135lb" : "") + ".",
+          "Use the usual name for each exercise, like Barbell Bench Press or Dumbbell Lateral Raise.",
+          "If something can't be read, leave it out rather than guess.",
+          "No headings, notes, explanations or formatting."
+        ]).join("\n- ");
+    }
+    const eqName = { DB: "dumbbells", BB: "a barbell and rack", KB: "kettlebells", CBL: "cables and machines", BND: "resistance bands", BW: "just my bodyweight" };
+    const equip = a.equip.length ? a.equip.map((e) => eqName[e]).join(", ") : "just my bodyweight";
+    const goal = { strength: "getting stronger", muscle: "building muscle", fitness: "general fitness" }[a.goal];
+    const level = { new: "new to training", some: "some training experience", lots: "a lot of training experience" }[a.level];
+    const allow = new Set(a.equip.length ? a.equip.concat(["BW"]) : ["BW"]);
+    const names = TM_EXERCISES.filter((e) => e.popular && e.type !== "session" && (!e.equipment || allow.has(e.equipment) || (e.equipment === "MCH" && allow.has("CBL")))).map((e) => e.name.replace(/’/g, "'"));
+    return "Please design a " + a.weeks + "-week workout program for me.\n\n" +
+      "- " + a.days + " workouts a week, about " + a.minutes + (a.minutes >= 75 ? "+" : "") + " minutes each.\n" +
+      "- Main goal: " + goal + ". I have " + level + ".\n" +
+      "- Equipment I have: " + equip + ".\n" +
+      (a.avoid.trim() ? "- Please avoid: " + a.avoid.trim() + ".\n" : "") +
+      "\nWrite it for the TrackMate app, exactly in this format, with nothing else before or after it:\n\n" + AI_FORMAT + "\n\nRules:\n- " +
+      rules.concat([
+        "Write each day once: every week repeats the same days.",
+        "Don't include weights. TrackMate suggests them.",
+        "Where you can, use exercise names from this list: " + names.join(", ") + ".",
+        "No headings, notes, warm-up text, explanations or formatting."
+      ]).join("\n- ");
+  }
+  function copyText(text, done) {
+    const fallback = () => openSheet("<h2>Copy the request</h2>" + '<p class="muted small" style="margin-top:-6px">Press and hold in the box, tap Select All, then Copy.</p>' +
+      '<textarea class="input ai-copybox" readonly rows="10">' + esc(text) + "</textarea>" +
+      '<button class="btn btn-outline btn-block" data-act="sheet-close">Done</button>');
+    try {
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, fallback); return; }
+    } catch (e) { /* fall through */ }
+    fallback();
+  }
+  const HOW_ICON = {
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+    mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21M9 21h6"/>',
+    spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'
+  };
+  function howIcon(k) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + HOW_ICON[k] + "</svg>"; }
+  function titleCaseName(s) { return String(s || "").trim().replace(/\s+/g, " ").replace(/\b([a-z])/g, (m) => m.toUpperCase()); }
+  function doseText(l) {
+    if (l.kind === "cardio") return (l.minutes || M.DEFAULT_CARDIO_MINUTES) + " min";
+    if (l.kind === "timed") return l.sets + " × " + (l.seconds || 30) + " s" + (l.perSide ? " each side" : "");
+    let t = l.sets + " × " + (l.seconds ? l.seconds + " s hold" : (M.cleanReps(l.reps) || M.DEFAULT_REPS) + (l.unit === "steps" ? " steps" : ""));
+    if (l.perSide) t += " each side";
+    if (l.kg) t += " · " + fmtW(l.kg) + " " + weightUnit();
+    return t;
+  }
+  function checkRow(l, di, li) {
+    const at = ' data-d="' + di + '" data-l="' + li + '"';
+    if (l.skip) return '<div class="cp-row cp-row--skip"><span><s>' + esc(l.raw) + '</s></span><button class="link-btn" data-act="cp-undo"' + at + ">Put back</button></div>";
+    if (!l.exercise) {
+      return '<div class="cp-fix"><p><b>To check:</b> “' + esc(l.name) + "” isn\'t in the exercise list." +
+        (l.options.length ? " Did you mean " + l.options.slice(0, 2).map((o, i) => '<button class="link-btn" data-act="cp-use"' + at + ' data-name="' + esc(o) + '">' + esc(o) + "</button>").join(" or ") + "?" : "") + "</p>" +
+        '<div class="cp-fix-acts"><button class="link-btn" data-act="cp-choose"' + at + '>Choose an exercise</button><button class="link-btn" data-act="cp-own"' + at + '>Add it as my own</button><button class="link-btn" data-act="cp-skip"' + at + ">Leave it out</button></div></div>";
+    }
+    const guess = l.status === "likely" && !l.confirmed;
+    return '<div class="cp-row"><span class="cp-name">' + esc(l.exercise) + (guess ? '<small>from “' + esc(l.name) + "”</small>" : "") + "</span>" +
+      '<span class="cp-dose">' + esc(doseText(l)) + (l.kgDropped ? '<small class="cp-drop">' + esc(fmtW(l.kgDropped) + " " + weightUnit()) + " not used: a bodyweight exercise</small>" : "") + "</span>" +
+      '<button class="link-btn cp-change" data-act="cp-choose"' + at + ' aria-label="Change ' + esc(l.exercise) + '">Change</button></div>';
+  }
+  /* Text → draft.result: days with matched exercises */
+  function readDraft(text) {
+    const imperial = units() === "imperial";
+    const r = R.parse(text, { imperial: imperial });
+    const lib = allExercises();
+    r.days.forEach((day) => day.lines.forEach((l) => {
+      const m = R.match(l.name, lib);
+      l.status = m.status; l.options = m.options; l.exercise = m.status === "none" ? null : m.exercise;
+      if (l.lb != null) l.kg = l.lb * KG_PER_LB;
+      if (l.bodyweight) l.kg = null;
+      setKind(l);
+    }));
+    return r;
+  }
+  function setKind(l) {
+    const meta = l.exercise ? exMeta(l.exercise) : null;
+    l.kind = meta ? L.kindOf(meta) : "strength";
+    if (meta && (meta.equipment === "BW" || meta.equipment === "BND") && l.kg) { l.kgDropped = l.kg; l.kg = null; }
+    else if (l.kgDropped && meta && !(meta.equipment === "BW" || meta.equipment === "BND")) { l.kg = l.kgDropped; l.kgDropped = null; }
+  }
+  function draftLine(el) { return draft.result.days[Number(el.dataset.d)].lines[Number(el.dataset.l)]; }
+  function createFromDraft() {
+    const r = draft.result;
+    const name = uniqueName(draft.name.trim() || (r.days[0] && r.days[0].title ? r.days.map((d) => d.title).filter(Boolean).slice(0, 2).join(" / ") : "My program"));
+    const p = M.createProgramme(name, draft.weeks, r.days.length);
+    r.days.forEach((day, di) => {
+      p.days[di].title = day.title || "Day " + (di + 1);
+      day.lines.filter((l) => !l.skip && l.exercise).forEach((l) => {
+        const meta = exMeta(l.exercise);
+        const it = M.newItem(l.exercise, meta, l.sets);
+        if (l.kind === "cardio") { it.durationMin = M.clamp(l.minutes || M.DEFAULT_CARDIO_MINUTES, 1, 600); }
+        else {
+          it.sets = M.clamp(l.sets || M.DEFAULT_SETS, 1, M.MAX_SETS);
+          if (l.kind === "timed") it.reps = String(M.clamp(l.seconds || Number(l.reps) || 30, 5, 3600));
+          else if (l.seconds) { it.reps = String(M.clamp(l.seconds, 1, 999)); it.note = "The reps here are seconds: hold for " + l.seconds + " seconds each set."; }
+          else it.reps = M.cleanReps(l.reps) || M.DEFAULT_REPS;
+          if (l.unit === "steps" && l.kind === "strength") it.unit = "steps";
+          if (l.perSide) it.perSide = true;
+          if (l.kg > 0 && l.kind === "strength") it.kg = Math.round(l.kg * 1000) / 1000;
+        }
+        p.days[di].items.push(it);
+      });
+    });
+    const bad = M.validateProgramme(p);
+    if (bad) { toast(bad); return; }
+    state.programmes[p.id] = p;
+    state.order.unshift(p.id);
+    if (!state.activeId) state.activeId = p.id;
+    save();
+    draft.text = ""; draft.name = ""; draft.result = null; draft.weeks = 4;
+    stack.length = 0; stack.push({ name: "home", params: {} }, { name: "programmes", params: {} });
+    go("programme", { pid: p.id }, { replace: true });
+    toast("Program created. Have a look, then tap Start Program when you're ready.");
+  }
+
   function whatsNewUnseen() { return state.seenWhatsNew !== WHATS_NEW[0].v; }
   function header(withBack, noLogo) {
     const fresh = whatsNewUnseen();
@@ -547,6 +708,7 @@
         up: "you hit the target last week, so one step up",
         repeat: "you missed the target last week, so the same weight to try again",
         recent: "your most recent weight for this exercise",
+        plan: "the starting weight written in your program",
         "up-prev": "you hit the target at the end of your last run, so one step up",
         "repeat-prev": "where your last run finished, to try again",
         learned: "worked out from your best sets last week",
@@ -802,6 +964,74 @@
         '<p class="footer-note">TrackMate ' + VERSION + "</p></main>";
     },
 
+    /* 6.7.0: write or dictate a workout as a list */
+    typein() {
+      const d = draft;
+      return '<main class="screen">' + header(true) +
+        '<h1 class="screen-title">' + (d.source === "ai" ? "Paste the Answer" : "Type or Say It") + "</h1>" +
+        '<p class="screen-subtitle">' + (d.source === "ai" ? "Here's your AI's answer. Change anything you like, then tap Make My Program." : "Write your workout as a list, or tap the microphone on your keyboard and say it.") + "</p>" +
+        '<label class="field"><span class="sr-only">Your workout</span><textarea class="input ti-area" id="ti-text" rows="12" spellcheck="false" placeholder="' +
+        esc("Day 1 Upper\nBench press 3x10 60kg\nSeated row 3x12\nPlank 3x45s\n\nDay 2 Lower\nSquat 4x8 80kg\nWalking lunges 3x12 each side") + '">' + esc(d.text) + "</textarea></label>" +
+        '<p class="ti-tip">One exercise per line, like <strong>Squat 4x8 80kg</strong>. Start each day with <strong>Day 1</strong>, <strong>Day 2</strong>… Weights are optional.</p>' +
+        '<div class="field-row"><label class="field"><span class="field-label">Weeks</span><select class="input" id="ti-weeks">' +
+        Array.from({ length: M.MAX_WEEKS }, (_, i) => '<option value="' + (i + 1) + '"' + (d.weeks === i + 1 ? " selected" : "") + ">" + (i + 1) + "</option>").join("") + "</select></label>" +
+        '<label class="field" style="flex:2"><span class="field-label">Name</span><input class="input" id="ti-name" maxlength="40" placeholder="For example Summer Strength" value="' + esc(d.name) + '"></label></div>' +
+        '<span class="error-text" id="ti-err" hidden></span>' +
+        '<button class="btn btn-teal btn-block" data-act="ti-make">Make My Program</button>' +
+        "</main>";
+    },
+    /* 6.7.0: a request to copy into the person's own AI app, then paste its answer back */
+    ownai() {
+      const a = aiPrefs(), photo = draft.aiMode === "photo";
+      const chips = (key, vals, multi) => '<div class="ai-chips" role="group">' + vals.map(([v, label]) => {
+        const on = multi ? a[key].includes(v) : a[key] === v;
+        return '<button class="ai-chip" data-act="ai-pick" data-key="' + key + '" data-val="' + esc(String(v)) + '"' + (multi ? ' data-multi="1"' : "") + ' aria-pressed="' + on + '">' + esc(label) + "</button>";
+      }).join("") + "</div>";
+      const q = (label, body) => '<div class="ai-q"><span class="field-label">' + label + "</span>" + body + "</div>";
+      return '<main class="screen">' + header(true) +
+        '<h1 class="screen-title">Use Your Own AI</h1>' +
+        '<p class="screen-subtitle">Copy a request into Claude, ChatGPT or Gemini, then paste its answer back here.</p>' +
+        '<div class="segmented" role="group" aria-label="What should the AI do?"><button data-act="ai-mode" data-mode="design" aria-pressed="' + !photo + '">Design One for Me</button><button data-act="ai-mode" data-mode="photo" aria-pressed="' + photo + '">Read a Photo</button></div>' +
+        (photo
+          ? '<section class="card"><ol class="ai-steps">' +
+              "<li><span>1</span><span>Tap <strong>Copy Request</strong>.</span></li>" +
+              "<li><span>2</span><span>Open Claude, ChatGPT or Gemini. Paste it and add your photo or screenshot.</span></li>" +
+              "<li><span>3</span><span>Copy its answer.</span></li>" +
+              "<li><span>4</span><span>Come back and tap <strong>Paste the Answer</strong>. You'll check it before anything is saved.</span></li></ol></section>" +
+            '<p class="cp-note">Your photo goes to the AI app you choose, never to TrackMate.</p>'
+          : '<section class="card ai-form">' +
+              q("Days per week", chips("days", [[2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"]])) +
+              q("How many weeks", chips("weeks", [[4, "4"], [6, "6"], [8, "8"]])) +
+              q("Time per workout", chips("minutes", [[30, "30 min"], [45, "45 min"], [60, "60 min"], [75, "75+ min"]])) +
+              q("Main goal", chips("goal", [["strength", "Strength"], ["muscle", "Muscle"], ["fitness", "General fitness"]])) +
+              q("Experience", chips("level", [["new", "New to it"], ["some", "Some"], ["lots", "A lot"]])) +
+              q("Equipment you have", chips("equip", [["DB", "Dumbbells"], ["BB", "Barbell & rack"], ["KB", "Kettlebells"], ["CBL", "Cables & machines"], ["BND", "Bands"], ["BW", "Just bodyweight"]], true)) +
+              q("Anything to avoid? (optional)", '<input class="input" id="ai-avoid" maxlength="120" placeholder="For example bad left knee, no jumping" value="' + esc(a.avoid) + '">') +
+            "</section>") +
+        '<button class="btn btn-teal btn-block" data-act="ai-copy">Copy Request</button>' +
+        '<button class="btn btn-outline btn-block" data-act="ai-paste">Paste the Answer</button>' +
+        '<details class="card ai-show"><summary>What the request says</summary><pre class="ai-pre">' + esc(aiRequest()) + "</pre></details>" +
+        "</main>";
+    },
+    /* 6.7.0: what TrackMate understood, before anything is saved */
+    checkprog() {
+      const d = draft, r = d.result;
+      if (!r) return '<main class="screen">' + header(true) + '<h1 class="screen-title">Check Your Program</h1><p class="muted">Nothing to check yet.</p></main>';
+      const open = r.days.reduce((n, day) => n + day.lines.filter((l) => !l.skip && !l.exercise).length, 0);
+      return '<main class="screen">' + header(true) +
+        '<h1 class="screen-title">Check Your Program</h1>' +
+        '<p class="screen-subtitle">Here\'s what TrackMate understood. Fix anything that\'s off, then create it.</p>' +
+        (d.source === "ai" && d.aiMade === "design" ? '<p class="cp-note">Made with an AI. If you have an injury or a health condition, check it with a professional first.</p>' : "") +
+        r.days.map((day, di) => '<section class="card cp-day"><p class="cp-day-title">Day ' + (di + 1) + (day.title ? " · " + esc(day.title) : "") + "</p>" +
+          day.lines.map((l, li) => checkRow(l, di, li)).join("") + "</section>").join("") +
+        (r.notes.length ? '<section class="card cp-notes"><p class="small" style="margin:0"><strong>Not read</strong> (left out):</p><ul>' + r.notes.slice(0, 8).map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul></section>" : "") +
+        '<p class="muted small" style="margin:0">' + plural(d.weeks, "week") + ", " + plural(r.days.length, "day") + " a week. " +
+        (r.days.some((day) => day.lines.some((l) => !l.skip && l.kg)) ? "Weights you wrote become Week 1\'s suggestions." : "TrackMate suggests weights from your 1RM test and profile, as usual.") + "</p>" +
+        (open ? '<p class="cp-open">' + plural(open, "exercise") + " still to check.</p>" : "") +
+        '<button class="btn btn-teal btn-block" data-act="cp-create"' + (open ? " disabled" : "") + ">Create Program</button>" +
+        '<button class="btn btn-grey btn-block" data-act="back">Back to the Text</button>' +
+        "</main>";
+    },
     whatsnew() {
       if (whatsNewUnseen()) { state.seenWhatsNew = WHATS_NEW[0].v; save(); }   // seen: the dot and pill go
       return '<main class="screen">' + header(true) +
@@ -1039,6 +1269,12 @@
           q("How do I start a program?",
             "<p>Open <strong>Programs</strong>. Pick a built-in program and tap <strong>Use this</strong>, or tap <strong>Open</strong> on one of yours and then <strong>Start Program</strong>.</p>" +
             "<p>After that, <strong>Start Workout</strong> on the Home screen always takes you to your next workout.</p>"),
+          q("Can I type or say a program instead of building it step by step?",
+            "<p>Yes. In <strong>Programs</strong>, tap <strong>Create Your Program</strong>, then <strong>Type or Say It</strong>. Write one exercise per line, like <strong>Squat 4x8 80kg</strong>, and start each day with <strong>Day 1</strong>, <strong>Day 2</strong> and so on. To say it, tap the microphone on your keyboard.</p>" +
+            "<p>TrackMate shows you what it understood before anything is saved. Anything it doesn't recognise is marked for you to choose, add as your own, or leave out.</p>"),
+          q("How does Use Your Own AI work?",
+            "<p>TrackMate writes a request for you to copy into an AI app you already use, like Claude, ChatGPT or Gemini. It can design a program from a few questions, or read a photo or screenshot of a workout. You copy its answer and tap <strong>Paste the Answer</strong>.</p>" +
+            "<p>TrackMate never sends anything itself: you choose what to share with the AI app. Check an AI's program makes sense for you, especially if you have an injury or a health condition.</p>"),
           q("How do I put TrackMate on my home screen?",
             (ios ? "<p>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. Always open TrackMate from that icon: Safari can clear a website's saved data if you don't visit it for a while, but the Home Screen app keeps it.</p>"
                  : "<p>In Chrome, tap the <strong>⋮</strong> menu, then <strong>Add to Home screen</strong> (or <strong>Install app</strong>). Open TrackMate from that icon from then on.</p>") +
@@ -2518,6 +2754,53 @@
     backup: () => backupNow(),
     "away-close": (el) => { state.awaySeenFor = Number(el.dataset.last); save(); rerenderKeep(); },
     "export-csv": () => exportWorkouts(),
+    "ti-make": () => {
+      draft.text = document.getElementById("ti-text").value;
+      draft.weeks = Number(document.getElementById("ti-weeks").value) || 4;
+      draft.name = document.getElementById("ti-name").value;
+      const err = document.getElementById("ti-err");
+      const r = readDraft(draft.text);
+      const fail = (m) => { err.textContent = m; err.hidden = false; };
+      if (!r.days.length) return fail("TrackMate couldn't find any exercises. Write one per line, like Squat 4x8 80kg.");
+      if (r.days.length > M.MAX_DAYS) return fail("That's " + r.days.length + " days. Programs can have up to " + M.MAX_DAYS + " days a week.");
+      if (r.weeks && r.weeks >= 1 && r.weeks <= M.MAX_WEEKS) draft.weeks = r.weeks;
+      draft.result = r;
+      go("checkprog");
+    },
+    "cp-choose": (el) => {
+      const l = draftLine(el);
+      pickerSheet({ mode: "swap", onPick: (name) => { l.exercise = name; l.status = "sure"; l.confirmed = true; setKind(l); rerenderKeep(); } });
+    },
+    "cp-use": (el) => { const l = draftLine(el); l.exercise = el.dataset.name; l.status = "sure"; l.confirmed = true; setKind(l); rerenderKeep(); },
+    "cp-own": (el) => {
+      const l = draftLine(el);
+      customExerciseSheet({ mode: "swap", onPick: (name) => { l.exercise = name; l.status = "sure"; l.confirmed = true; setKind(l); rerenderKeep(); } }, titleCaseName(l.name));
+    },
+    "cp-skip": (el) => { draftLine(el).skip = true; rerenderKeep(); },
+    "cp-undo": (el) => { draftLine(el).skip = false; rerenderKeep(); },
+    "cp-create": () => createFromDraft(),
+    "ai-mode": (el) => { draft.aiMode = el.dataset.mode; rerenderKeep(); },
+    "ai-pick": (el) => {
+      const a = aiPrefs(), k = el.dataset.key, v = /^\d+$/.test(el.dataset.val) ? Number(el.dataset.val) : el.dataset.val;
+      if (el.dataset.multi) {
+        if (v === "BW") a[k] = a[k].includes("BW") ? [] : ["BW"];
+        else a[k] = a[k].includes(v) ? a[k].filter((x) => x !== v) : a[k].filter((x) => x !== "BW").concat([v]);
+      } else a[k] = v;
+      save(); rerenderKeep();
+    },
+    "ai-copy": () => copyText(aiRequest(), () => toast("Copied. Paste it into your AI app" + (draft.aiMode === "photo" ? " with your photo." : "."))),
+    "ai-paste": () => {
+      const toText = (text) => {
+        draft.text = String(text || "").trim(); draft.source = "ai"; draft.aiMade = draft.aiMode;
+        if (draft.aiMode === "design") draft.weeks = aiPrefs().weeks;
+        go("typein");
+        if (!draft.text) toast("Press and hold in the box, then tap Paste.");
+      };
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) { navigator.clipboard.readText().then(toText, () => toText("")); return; }
+      } catch (e) { /* fall through */ }
+      toText("");
+    },
     "rm-equip": (el) => {
       rmEquip[el.dataset.lift] = el.dataset.eq;
       rmUpdate(el.dataset.lift);
@@ -2678,7 +2961,7 @@
       onYes: () => { state = defaults(); state.seenWhatsNew = WHATS_NEW[0].v; save(); applyTheme(); stack.length = 0; route = { name: "home", params: {} }; render(); toast("All TrackMate 6 data deleted"); }
     }),
 
-    "new-prog": () => newProgrammeSheet(),
+    "new-prog": () => createHowSheet(),
     "import-prog": () => document.getElementById("import-file").click(),
     "use-builtin": (el) => {
       const g = builtinGroups().find((x) => x.id === el.dataset.g);
@@ -2872,6 +3155,15 @@
       "</div></div>";
   }
 
+  /* 6.7.0: keep what's typed while moving around the app (not saved to the phone) */
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.id === "ti-text") { draft.text = t.value; const er = document.getElementById("ti-err"); if (er && er.textContent) er.textContent = ""; }
+    else if (t.id === "ti-name") draft.name = t.value;
+    else if (t.id === "ai-avoid") { aiPrefs().avoid = t.value; save(); const pre = document.querySelector(".ai-pre"); if (pre) pre.textContent = aiRequest(); }
+  });
+  document.addEventListener("change", (e) => { if (e.target.id === "ti-weeks") draft.weeks = Number(e.target.value) || 4; });
+
   /* ================= Start ================= */
   depth = (history.state && history.state.tmDepth) || 0;   // reopened partway down: the first sync tidies up
   applyTheme();
@@ -2934,7 +3226,7 @@
          new version goes straight in (it feels like the app opening). In a workout, with the menu
          or a pop-up open, while typing, or with unsaved plan changes, they get the bar instead. */
       const a = document.activeElement;
-      const busy = route.name === "workout" || document.getElementById("menu") || $overlay.querySelector(".sheet") ||
+      const busy = ["workout", "typein", "checkprog", "ownai"].includes(route.name) || document.getElementById("menu") || $overlay.querySelector(".sheet") ||
         (edit && edit.dirty) || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
       if (!busy && document.visibilityState === "visible" && Date.now() - backAt < 20000) {
         try { sessionStorage.setItem("tm6.updated", "1"); } catch (e) { /* the toast is optional */ }

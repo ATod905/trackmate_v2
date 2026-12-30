@@ -161,6 +161,7 @@
       });
       if (best) return { kg: best.kg, why: "recent" };
 
+
       // Reused programme: pick up from where the last run finished, with the same rule as week to week
       const prev = o.prevRun;
       if (prev && prev.p) {
@@ -180,6 +181,9 @@
         }
       }
     }
+
+    // Rule 2b (6.7.0): Week 1 of a program made from typed text can give its own starting weight ("Bench press 3x10 60kg")
+    if (o.week === 1 && it.kg > 0 && (it.equipment || null) === equip) return { kg: roundKg(it.kg, equip, o.imperial), why: "plan" };
 
     // Rule 3a: learned from last week's two best sets (by estimated 1RM)
     if (o.week >= 2) {

@@ -6,19 +6,20 @@
  and everything falls back to the saved copy when there isn't.
  Change CACHE with every release.
 */
-const CACHE = "tm6-6.6.9";
+const CACHE = "tm6-6.7.0";
 const FILES = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./css/style.css?v=6.6.9",
-  "./js/exercises.js?v=6.6.9",
-  "./js/programmes.js?v=6.6.9",
-  "./js/model.js?v=6.6.9",
-  "./js/workout.js?v=6.6.9",
-  "./js/import5.js?v=6.6.9",
-  "./js/suggest.js?v=6.6.9",
-  "./js/app.js?v=6.6.9",
+  "./css/style.css?v=6.7.0",
+  "./js/exercises.js?v=6.7.0",
+  "./js/programmes.js?v=6.7.0",
+  "./js/model.js?v=6.7.0",
+  "./js/workout.js?v=6.7.0",
+  "./js/reader.js?v=6.7.0",
+  "./js/import5.js?v=6.7.0",
+  "./js/suggest.js?v=6.7.0",
+  "./js/app.js?v=6.7.0",
   "./assets/logo-trackmate.png",
   "./assets/TrackMate_logo_icon.png",
   "./assets/icon-192.png",
