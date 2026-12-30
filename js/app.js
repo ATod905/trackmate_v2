@@ -1,7 +1,7 @@
 /*
  TrackMate © 2026 Aleks Todorovic
  All rights reserved.
- Version: TrackMate 6.7.1 (the offline copy checks this line; change it with every release)
+ Version: TrackMate 6.7.2 (the offline copy checks this line; change it with every release)
 
  This software is the intellectual property of Aleks Todorovic.
  Unauthorised copying, modification, distribution, or use of this
@@ -14,10 +14,14 @@
 (function () {
   "use strict";
 
-  const VERSION = "6.7.1";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
+  const VERSION = "6.7.2";   // also in the marker comments ("TrackMate 6.6.2") at the top of this file and style.css
   /* What's New: newest first. Add an entry when an update brings something people will notice;
      the dot and "New" pill appear until they open the page. Plain words, one short line each. */
   const WHATS_NEW = [
+    { v: "6.7.2", date: "30 Dec 2026", items: [
+      "Programs now shows Current programs and Completed programs. A program you've finished gets a gold border and a small trophy.",
+      "Summer Training - LD and Rehab - GM have moved to a new Requests section at the bottom.",
+      "Lizzo - Summer Training is now called Summer Training - LD, and Project Locked In is now Project: Locked In."] },
     { v: "6.7.1", date: "30 Dec 2026", items: [
       "Use Your Own AI now asks the AI to put its answer in a code box, so its Copy button keeps every line.",
       "If an answer still pastes as one long paragraph, TrackMate now splits it back into days and exercises."] },
@@ -295,6 +299,10 @@
     state.programmes[id].lastUsedAt = Date.now();
     save();
   }
+  /* Completed: every workout in it is done (or marked did not complete), as in Past Workouts */
+  function progDone(p) { return Boolean(nextUp(p).finished); }
+  const TROPHY = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 3.5h10V9a5 5 0 0 1-10 0z" fill="currentColor"/>' +
+    '<path d="M7 5.5H4.5A2.5 2.5 0 0 0 7 10.5M17 5.5h2.5A2.5 2.5 0 0 1 17 10.5M12 14v4M8.5 20.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function uniqueName(name) {
     const names = new Set(Object.values(state.programmes).map((p) => p.name.toLowerCase()));
     if (!names.has(name.toLowerCase())) return name;
@@ -779,6 +787,19 @@
 
   /* ================= Built-in programmes (6.4.0) ================= */
   const BUILTINS = (window.TM_BUILTIN_PROGRAMMES || []);
+  /* 6.7.2: new names. Keys and group ids stay the same, so saved order, history and phases are untouched. */
+  const RENAMED = { lizzo: "Summer Training - LD", lockedin1: "Project: Locked In - Phase 1", lockedin2: "Project: Locked In - Phase 2", lockedin3: "Project: Locked In - Phase 3" };
+  const GROUP_NAME = { "Project Locked In": "Project: Locked In" };
+  const REQUESTS = ["lizzo", "rehab"];   // shown under Requests, after the other built-in programs
+  const OLD_NAME = {};
+  BUILTINS.forEach((b) => { if (RENAMED[b.key]) { OLD_NAME[b.key] = b.name; b.name = RENAMED[b.key]; } });
+  /* Copies people already made keep up, unless they renamed them: "Lizzo - Summer Training (2)" → "Summer Training - LD (2)" */
+  Object.values(state.programmes || {}).forEach((p) => {
+    const old = p.builtin && OLD_NAME[p.builtin];
+    if (!old || typeof p.name !== "string") return;
+    const m = p.name.match(/^(.*?)( \(\d+\))?$/);
+    if (m && m[1] === old) p.name = RENAMED[p.builtin] + (m[2] || "");
+  });
   function builtin(key) { return BUILTINS.find((b) => b.key === key) || null; }
   /* One card per programme; Project Locked In and P90X are one card each, with their phases */
   function builtinGroups() {
@@ -786,7 +807,7 @@
     BUILTINS.forEach((b) => {
       const id = b.group || b.key;
       let g = groups.find((x) => x.id === id);
-      if (!g) { g = { id: id, name: b.group || b.name, phases: [] }; groups.push(g); }
+      if (!g) { g = { id: id, name: GROUP_NAME[b.group] || b.group || b.name, request: REQUESTS.includes(b.key), phases: [] }; groups.push(g); }
       g.phases.push(b);
     });
     const order = Array.isArray(state.builtinOrder) ? state.builtinOrder : [];
@@ -795,8 +816,8 @@
       return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
     });
   }
-  function builtinCards() {
-    const groups = builtinGroups();
+  function builtinCards(requests) {
+    const groups = builtinGroups().filter((g) => g.request === Boolean(requests));
     return groups.map((g, i) => {
       const b = g.phases[0];
       const phased = g.phases.length > 1;
@@ -808,8 +829,8 @@
         '<button class="btn btn-outline btn-use btn-pill btn-small" data-act="use-builtin" data-g="' + esc(g.id) + '">Use this</button>' +
         '<button class="btn btn-grey btn-pill btn-small" data-act="preview" data-key="' + b.key + '">Preview</button>' +
         '<span class="spacer"></span>' +
-        '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-dir="-1" aria-label="Move ' + esc(g.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
-        '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-dir="1" aria-label="Move ' + esc(g.name) + ' down"' + (i === groups.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
+        '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-sec="' + (requests ? "req" : "main") + '" data-dir="-1" aria-label="Move ' + esc(g.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
+        '<button class="icon-btn" data-act="move-builtin" data-g="' + esc(g.id) + '" data-sec="' + (requests ? "req" : "main") + '" data-dir="1" aria-label="Move ' + esc(g.name) + ' down"' + (i === groups.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
         "</div></section>";
     }).join("");
   }
@@ -1054,27 +1075,36 @@
     },
 
     programmes() {
-      const list = programmeList();
-      const cards = list.map((p, i) => {
+      const all = programmeList();
+      /* 6.7.2: Current and Completed. Completed = every workout done, the same rule as Past Workouts. */
+      const cardsFor = (list, done) => list.map((p, i) => {
         const active = p.id === state.activeId;
-        return '<section class="card prog-card' + (active ? " prog-card--active" : "") + '">' +
-          '<div class="card-row"><h2 class="prog-name">' + esc(p.name) + "</h2>" + (active ? '<span class="badge">In use</span>' : "") + "</div>" +
-          '<p class="muted small" style="margin:-6px 0 0">' + fmtWeeksDays(p) + " · edited " + since(p.updatedAt) + "</p>" +
+        const finishedAt = done ? Object.values(state.logs[p.id] || {}).reduce((m, lg) => Math.max(m, (lg && (lg.completedAt || lg.dncAt)) || 0), 0) : 0;
+        return '<section class="card prog-card' + (done ? " prog-card--done" : active ? " prog-card--active" : "") + '">' +
+          '<div class="card-row"><h2 class="prog-name">' + esc(p.name) + "</h2>" + (active ? '<span class="badge">In use</span>' : "") +
+          (done ? '<span class="trophy" role="img" aria-label="Completed" title="Completed">' + TROPHY + "</span>" : "") + "</div>" +
+          '<p class="muted small" style="margin:-6px 0 0">' + fmtWeeksDays(p) + (done && finishedAt ? " · completed " + esc(fmtDate(finishedAt)) : " · edited " + since(p.updatedAt)) + "</p>" +
           '<div class="prog-actions">' +
           (active ? '<button class="btn btn-teal btn-pill btn-small" data-act="open-prog" data-pid="' + p.id + '">Open</button>'
                   : '<button class="btn btn-outline btn-use btn-pill btn-small" data-act="use-prog" data-pid="' + p.id + '">Use this</button>' +
                     '<button class="btn btn-grey btn-pill btn-small" data-act="open-prog" data-pid="' + p.id + '">Edit</button>') +
           '<span class="spacer"></span>' +
-          '<button class="icon-btn" data-act="move-prog" data-pid="' + p.id + '" data-dir="-1" aria-label="Move ' + esc(p.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
-          '<button class="icon-btn" data-act="move-prog" data-pid="' + p.id + '" data-dir="1" aria-label="Move ' + esc(p.name) + ' down"' + (i === list.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
+          '<button class="icon-btn" data-act="move-prog" data-pid="' + p.id + '" data-sec="' + (done ? "done" : "cur") + '" data-dir="-1" aria-label="Move ' + esc(p.name) + ' up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + "</button>" +
+          '<button class="icon-btn" data-act="move-prog" data-pid="' + p.id + '" data-sec="' + (done ? "done" : "cur") + '" data-dir="1" aria-label="Move ' + esc(p.name) + ' down"' + (i === list.length - 1 ? " disabled" : "") + ">" + ICON.down + "</button>" +
           "</div></section>";
       }).join("");
+      const current = all.filter((p) => !progDone(p)), finished = all.filter((p) => progDone(p));
+      const cards = cardsFor(current, false), doneCards = cardsFor(finished, true);
       return '<main class="screen">' + header(true) +
         '<h1 class="screen-title">Programs</h1><p class="screen-subtitle">Build your own, or bring in a program someone shared with you.</p>' +
         '<button class="btn btn-teal btn-block" data-act="new-prog">Create Your Program</button>' +
         '<button class="btn btn-gold btn-block" data-act="import-prog">Import a Program from a Friend</button>' +
-        (cards ? '<p class="section-label">Your programs</p>' + cards : '<section class="card"><p class="muted" style="margin:0">You haven\'t built a program yet. Tap <strong>Create Your Program</strong> to start.</p></section>') +
-        '<p class="section-label">Built-in programs</p>' + builtinCards() +
+        '<p class="section-label">Current programs</p>' +
+        (cards || (doneCards ? '<section class="card"><p class="muted" style="margin:0">No program on the go. Choose one below, or tap <strong>Create Your Program</strong>.</p></section>'
+                             : '<section class="card"><p class="muted" style="margin:0">You haven\'t built a program yet. Tap <strong>Create Your Program</strong> to start.</p></section>')) +
+        (doneCards ? '<p class="section-label">Completed programs</p>' + doneCards : "") +
+        '<p class="section-label">Built-in programs</p>' + builtinCards(false) +
+        (builtinCards(true) ? '<p class="section-label">Requests</p>' + builtinCards(true) : "") +
         '<p class="hint" style="margin:0">Got a program from a friend? Save the file they sent, then tap <strong>Import a Program from a Friend</strong> and choose it.</p>' +
         '<input type="file" id="import-file" hidden></main>';
     },
@@ -1328,7 +1358,7 @@
             "<p>3. It appears at the top of your programs. Tap <strong>Open</strong>, then <strong>Start Program</strong>.</p>" +
             "<p>Tapping the file in WhatsApp won't open TrackMate by itself: phones don't let web apps do that yet.</p>"),
           q("What happens when I finish a phase?",
-            "<p>Project Locked In and Classic P90X have three phases. When you finish one, the next starts by itself, and its first week picks up from the weights you finished on.</p>"),
+            "<p>Project: Locked In and Classic P90X have three phases. When you finish one, the next starts by itself, and its first week picks up from the weights you finished on.</p>"),
           q("If I change a built-in program, is the original lost?",
             "<p>No. <strong>Use this</strong> makes your own copy, so you can change it freely. The original is always there under Built-in programs.</p>")
         ]) +
@@ -2977,10 +3007,13 @@
     preview: (el) => { const p = { key: el.dataset.key }; if (route.name === "preview") { route.params = p; render(); window.scrollTo(0, 0); } else go("preview", p); },
     "preview-week": (el) => { route.params = Object.assign({}, route.params, { week: Number(el.dataset.w) }); rerenderKeep(); },
     "move-builtin": (el) => {
-      const ids = builtinGroups().map((g) => g.id);
-      const i = ids.indexOf(el.dataset.g), j = i + Number(el.dataset.dir);
-      if (i < 0 || j < 0 || j >= ids.length) return;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+      // Moves within its own list (built-in programs or Requests): swap with the neighbour in that list
+      const all = builtinGroups(), ids = all.map((g) => g.id);
+      const sec = all.filter((g) => g.request === (el.dataset.sec === "req")).map((g) => g.id);
+      const i = sec.indexOf(el.dataset.g), j = i + Number(el.dataset.dir);
+      if (i < 0 || j < 0 || j >= sec.length) return;
+      const a = ids.indexOf(sec[i]), b = ids.indexOf(sec[j]);
+      [ids[a], ids[b]] = [ids[b], ids[a]];
       state.builtinOrder = ids; save(); rerenderKeep();
     },
     "use-prog": (el) => {
@@ -2998,11 +3031,13 @@
       go("workout", { pid: p.id, week: n.week, day: n.day });
     },
     "move-prog": (el) => {
-      programmeList();
-      const i = state.order.indexOf(pidOf(el)), j = i + Number(el.dataset.dir);
-      if (i < 0 || j < 0 || j >= state.order.length) return;
-      [state.order[i], state.order[j]] = [state.order[j], state.order[i]];
-      save(); render();
+      // Moves within its own list (current or completed): swap with the neighbour in that list
+      const sec = programmeList().filter((p) => progDone(p) === (el.dataset.sec === "done")).map((p) => p.id);
+      const i = sec.indexOf(pidOf(el)), j = i + Number(el.dataset.dir);
+      if (i < 0 || j < 0 || j >= sec.length) return;
+      const a = state.order.indexOf(sec[i]), b = state.order.indexOf(sec[j]);
+      [state.order[a], state.order[b]] = [state.order[b], state.order[a]];
+      save(); rerenderKeep();
     },
     "rename-prog": (el) => {
       const p = state.programmes[pidOf(el)];
